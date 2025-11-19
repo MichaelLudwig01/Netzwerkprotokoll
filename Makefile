@@ -10,16 +10,17 @@ COMPILER_PATH = g++
 CFLAGS   = -std=c++17 -O3 -Wall -Wextra
 LDFLAGS  = -lb15fdrv
 OBJECTS  = main.o
-OUT      = main.elf
+OUT      ?= main.elf   # Standardwert, falls kein OUT beim Aufruf gesetzt wird
 
 COMPILE = $(COMPILER_PATH) $(CFLAGS)
 
 main: $(OBJECTS)
 	$(COMPILE) $(OBJECTS) -o $(OUT) $(LDFLAGS)
+	@echo "Compiled executable: $(OUT)"
 
 help:
 	@echo "This Makefile has the following targets:"
-	@echo "make main .... to compile"
+	@echo "make main .... to compile (optionally specify OUT=filename)"
 	@echo "make clean ... to delete objects and executables"
 
 clean:
@@ -28,4 +29,3 @@ clean:
 
 .cpp.o:
 	$(COMPILE) -c $< -o $@
-
