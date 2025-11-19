@@ -1,31 +1,22 @@
-# Name: Makefile
-# Project: B15F (board15 Famulus Edition)
-# Author: Tristan Krause
-# Creation Date: 2019-05-15
+CXX = g++
+CXXFLAGS = -std=c++17 -O3 -I.
 
-# Environment
-COMPILER_PATH = g++
+SRCS = main.cpp
 
-# Options
-CFLAGS   = -std=c++17 -O3 -Wall -Wextra
-LDFLAGS  = -lb15fdrv
-OBJECTS  = main.o
-OUT      ?= main.elf   # Standardwert, falls kein OUT beim Aufruf gesetzt wird
+TARGET_ARDUINO = main_arduino
+TARGET_B15 = main_b15
 
-COMPILE = $(COMPILER_PATH) $(CFLAGS)
+LIB_B15 = -lb15fdrv
 
-main: $(OBJECTS)
-	$(COMPILE) $(OBJECTS) -o $(OUT) $(LDFLAGS)
-	@echo "Compiled executable: $(OUT)"
+all: $(TARGET_ARDUINO) $(TARGET_B15)
 
-help:
-	@echo "This Makefile has the following targets:"
-	@echo "make main .... to compile (optionally specify OUT=filename)"
-	@echo "make clean ... to delete objects and executables"
+# Arduino-Version
+$(TARGET_ARDUINO): $(SRCS)
+	$(CXX) $(CXXFLAGS) -DUSE_ARDUINO -o $(TARGET_ARDUINO) $(SRCS)
+
+# B15-Version
+$(TARGET_B15): $(SRCS)
+	$(CXX) $(CXXFLAGS) -o $(TARGET_B15) $(SRCS) $(LIB_B15)
 
 clean:
-	@echo "Cleaning..."
-	rm -f $(OBJECTS) $(OUT) *.bin gnuplotscript.gp
-
-.cpp.o:
-	$(COMPILE) -c $< -o $@
+	rm -f $(TARGET_ARDUINO) $(TARGET_B15)
