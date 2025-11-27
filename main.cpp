@@ -11,14 +11,15 @@
 int main() {
     std::atomic<uint8_t> sharedCable{0x00};
     std::mutex consoleMutex;
+    MonitorAppender monitorAppender;
 
     auto simulators = createSimulators(sharedCable);
     auto& instanzA = simulators.first;
     auto& instanzB = simulators.second;
 
-    auto monitorThread = startMonitor(sharedCable, consoleMutex);
+    auto monitorThread = startMonitor(sharedCable, consoleMutex, monitorAppender);
 
-    auto senderThread = std::thread([&instanzA, &instanzB] {
+    auto senderThread = std::thread([&] {
         uint8_t valueA = 0;
         uint8_t valueB = 0x0F;
         bool upDirection = true;
@@ -27,37 +28,31 @@ int main() {
         while (true) {
             instanzA.sende(valueA);
             instanzB.sende(valueB);
+            monitorAppender.push("A=" + std::to_string(valueA) +
+                                 ", B=" + std::to_string(valueB));
+
+            if (instanzA.empfange() == 0x00) {
+                monitorAppender.push("Instanz A received 0x00, terminating.");
+            }
+
+            if (instanzB.empfange() == 0x00) {
+                monitorAppender.push("Instanz B received 0x00, terminating.");
+            }
 
             if (upDirection) {
-                if (valueA >= 0x0F) {
-                    valueA--;
-                    upDirection = false;
-                } else {
-                    valueA++;
-                }
+                if (valueA >= 0x0F) { valueA--; upDirection = false; }
+                else { valueA++; }
             } else {
-                if (valueA == 0) {
-                    valueA++;
-                    upDirection = true;
-                } else {
-                    valueA--;
-                }
+                if (valueA == 0) { valueA++; upDirection = true; }
+                else { valueA--; }
             }
 
             if (downDirection) {
-                if (valueB == 0) {
-                    valueB++;
-                    downDirection = false;
-                } else {
-                    valueB--;
-                }
+                if (valueB == 0) { valueB++; downDirection = false; }
+                else { valueB--; }
             } else {
-                if (valueB >= 0x0F) {
-                    valueB--;
-                    downDirection = true;
-                } else {
-                    valueB++;
-                }
+                if (valueB >= 0x0F) { valueB--; downDirection = true; }
+                else { valueB++; }
             }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(250));

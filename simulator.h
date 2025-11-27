@@ -1,7 +1,3 @@
-//
-// Created by Michael Ludwig on 27.11.25.
-//
-
 #pragma once
 
 #include <atomic>
@@ -9,6 +5,19 @@
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <queue>
+#include <string>
+#include <vector>
+
+class MonitorAppender {
+public:
+    void push(std::string message);
+    std::vector<std::string> drain();
+
+private:
+    std::mutex mutex_;
+    std::queue<std::string> queue_;
+};
 
 class NibbleBusSimulator {
 public:
@@ -24,5 +33,8 @@ private:
     Mode mode_;
 };
 
+std::thread startMonitor(std::atomic<uint8_t>& cable,
+                         std::mutex& consoleMutex,
+                         MonitorAppender& appender);
+
 std::pair<NibbleBusSimulator, NibbleBusSimulator> createSimulators(std::atomic<uint8_t>& cable);
-std::thread startMonitor(std::atomic<uint8_t>& cable, std::mutex& consoleMutex);

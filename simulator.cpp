@@ -1,8 +1,24 @@
-// C++
 #include "simulator.h"
-#include <iostream>
-#include <iomanip>
+#include <bitset>
 #include <chrono>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+
+void MonitorAppender::push(std::string message) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    queue_.push(std::move(message));
+}
+
+std::vector<std::string> MonitorAppender::drain() {
+    std::vector<std::string> out;
+    std::lock_guard<std::mutex> lock(mutex_);
+    while (!queue_.empty()) {
+        out.push_back(std::move(queue_.front()));
+        queue_.pop();
+    }
+    return out;
+}
 
 NibbleBusSimulator::NibbleBusSimulator(std::atomic<uint8_t>& cable, Mode mode)
     : cable_(cable), mode_(mode) {}
@@ -39,8 +55,10 @@ std::pair<NibbleBusSimulator, NibbleBusSimulator> createSimulators(std::atomic<u
     };
 }
 
-std::thread startMonitor(std::atomic<uint8_t>& cable, std::mutex& consoleMutex) {
-    return std::thread([&cable, &consoleMutex] {
+std::thread startMonitor(std::atomic<uint8_t>& cable,
+                         std::mutex& consoleMutex,
+                         MonitorAppender& appender) {
+    return std::thread([&] {
         while (true) {
             const uint8_t snapshot = cable.load(std::memory_order_acquire);
             const int instanzAValue = snapshot & 0x0F;
@@ -54,14 +72,23 @@ std::thread startMonitor(std::atomic<uint8_t>& cable, std::mutex& consoleMutex) 
                 return oss.str();
             };
 
+            const auto extras = appender.drain();
+
             {
                 std::lock_guard<std::mutex> lock(consoleMutex);
                 std::cout << std::left << std::setw(35) << ("Instanz A (" + fmtNibble(instanzAValue) + ")")
                           << "    |" << std::left << std::setw(35) << ("|    Instanz B (" + fmtNibble(instanzBValue) + ")")
                           << "    ||    Roh bin: " << std::bitset<8>(snapshot)
                           << " | hex: 0x" << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(snapshot)
-                          << " | dez: " << std::dec << std::setfill(' ') << std::setw(3) << static_cast<int>(snapshot)
-                          << '\n';
+                          << " | dez: " << std::dec << std::setfill(' ') << std::setw(3) << static_cast<int>(snapshot);
+                if (!extras.empty()) {
+                    std::cout << " | user: ";
+                    for (size_t i = 0; i < extras.size(); ++i) {
+                        if (i) std::cout << " ; ";
+                        std::cout << extras[i];
+                    }
+                }
+                std::cout << '\n';
             }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
