@@ -1,41 +1,70 @@
+// C++
+#include "simulator.h"
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <iomanip>
 #include <iostream>
-#include <b15f/b15f.h>
+#include <mutex>
+#include <thread>
 
-using namespace std;
+int main() {
+    std::atomic<uint8_t> sharedCable{0x00};
+    std::mutex consoleMutex;
 
-void senden(B15F& drv) {
-    // PortA komplett als Ausgang (8 Bit)
-    drv.setRegister(&DDRA, 0xFF);
-    uint8_t counter = 0;   // 8-Bit Zähler
+    auto simulators = createSimulators(sharedCable);
+    auto& instanzA = simulators.first;
+    auto& instanzB = simulators.second;
 
-    while (1) {
-        cout << "PORTA sendet: " << (int)counter << endl;
-        drv.setRegister(&PORTA, counter);   // 8-Bit-Wert ausgeben
-        counter = counter + 1;   // Überlauf passiert automatisch (0→255→0)
-        drv.delay_ms(100);
-    }
-}
+    auto monitorThread = startMonitor(sharedCable, consoleMutex);
 
-void empfangen(B15F& drv) {
-    // Alles Eingang (Port A = Input)
-    drv.setRegister(&DDRA, 0x00);
-    // alle 8 Pins auf Lesen stellen
-    drv.setRegister(&PORTA, 0xFF);
-    // sicherstellung, dass interne Pull-ups an sind ... mutmaßlich unnötig.
+    auto senderThread = std::thread([&instanzA, &instanzB] {
+        uint8_t valueA = 0;
+        uint8_t valueB = 0x0F;
+        bool upDirection = true;
+        bool downDirection = true;
 
-    while (1) {
-        uint8_t raw = drv.getRegister(&PINA);
-        cout << "Empfangen (raw): " << (int)raw << endl;
-        drv.delay_ms(50);
-    }
-}
+        while (true) {
+            instanzA.sende(valueA);
+            instanzB.sende(valueB);
 
-int main ()
-{
-    B15F& drv = B15F::getInstance();
+            if (upDirection) {
+                if (valueA >= 0x0F) {
+                    valueA--;
+                    upDirection = false;
+                } else {
+                    valueA++;
+                }
+            } else {
+                if (valueA == 0) {
+                    valueA++;
+                    upDirection = true;
+                } else {
+                    valueA--;
+                }
+            }
 
-    senden(drv);
+            if (downDirection) {
+                if (valueB == 0) {
+                    valueB++;
+                    downDirection = false;
+                } else {
+                    valueB--;
+                }
+            } else {
+                if (valueB >= 0x0F) {
+                    valueB--;
+                    downDirection = true;
+                } else {
+                    valueB++;
+                }
+            }
 
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        }
+    });
+
+    senderThread.join();
+    monitorThread.join();
     return 0;
 }
-
