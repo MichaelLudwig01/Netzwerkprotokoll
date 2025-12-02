@@ -57,9 +57,9 @@ void transferTextAsSymbols(B15F& drv, const uint8_t* sendBuffer, uint8_t* recvBu
     uint8_t outByte = sendBuffer[i];
 
     // Sende und empfange jeweils (immer 3 Bits, bei Symbol 3 ist Bit2 ggf. immer 0)
-    uint8_t in1 = transferSymbol(drv, extractSymbol1(outByte));
-    uint8_t in2 = transferSymbol(drv, extractSymbol2(outByte));
-    uint8_t in3 = transferSymbol(drv, extractSymbol3(outByte));
+    uint8_t in1 = sendeUndEmpfange(drv, bit765(outByte));
+    uint8_t in2 = sendeUndEmpfange(drv, bit432(outByte));
+    uint8_t in3 = sendeUndEmpfange(drv, bit10(outByte));
 
     // Zusammensetzen: Symbol 1 ([2:0]): 7..5, Symbol 2 ([2:0]): 4..2, Symbol 3 ([2:1]): 1..0, Bit0=0
     uint8_t inByte = 0;
