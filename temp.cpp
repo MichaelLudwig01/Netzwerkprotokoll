@@ -14,7 +14,7 @@
 // Inlines um spezifische Bits aus einem Byte zu ziehen
 inline bit765(uint8_t value) { return (value >> 5) & 0x07;}    // 765.....
 inline bit432(uint8_t value) { return (value >> 2) & 0x07;}    // ...432..
-inline bit10 (uint8_t value) { return (value << 1) & 0x03;}    // .....10* (* wird generell auf 0 gesetzt)
+inline bit10 (uint8_t value) { return (value & 0x03) << 1;}    // .....10* (* wird generell auf 0 gesetzt)
 
 // setze ausgangspins und gebe wert der eingangspins zurück
 uint8_t sendeUndEmpfange(B15F& drv, uint8_t sendeBits) {
