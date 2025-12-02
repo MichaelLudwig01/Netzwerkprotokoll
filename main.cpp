@@ -1,7 +1,21 @@
 #include <iostream>
 #include <b15f/b15f.h>
+#include <string>
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
 
 using namespace std;
+
+std::string readFileToString(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        throw std::runtime_error("Kann Datei nicht öffnen: " + path);
+    }
+    std::ostringstream ss;
+    ss << file.rdbuf();
+    return ss.str();
+}
 
 void senden(B15F& drv) {
     // PortA komplett als Ausgang (8 Bit)
@@ -33,6 +47,8 @@ void empfangen(B15F& drv) {
 int main ()
 {
     B15F& drv = B15F::getInstance();
+
+	cout << "Eingelesene Datei:\n" << readFileToString("Dateien/test") << endl;
 
     senden(drv);
 
