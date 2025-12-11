@@ -8,50 +8,72 @@
 #include <queue>
 #include <atomic>
 
+/**
+ * @struct PinConfig
+ * @brief Definiert die Pin-Belegung für die B15F-Schnittstelle.
+ *
+ * Dank Crossover-Verkabelung ist diese Konfiguration auf beiden Boards identisch.
+ */
 struct PinConfig {
-    std::vector<int> SendePins{0, 1, 2, 3};     // 0-2 Daten, 3 Takt
-    std::vector<int> EmpfangsPins{4, 5, 6, 7};  // 4 Takt, 5-7 Daten
+    std::vector<int> SendePins{0, 1, 2, 3};     // Pins 0-2 Daten, 3 Takt
+    std::vector<int> EmpfangsPins{4, 5, 6, 7};  // Pin 4 Takt, 5-7 Daten
     int SendeTaktPin = 3;
     int EmpfangsTaktPin = 4;
 };
 
+/**
+ * @class ConnectionHandler
+ * @brief Verwaltet die asynchrone, synchronisierte 3-Bit-Kommunikation.
+ */
 class ConnectionHandler {
+public:
+    // Protokoll-Definitionen für Escape-Sequenzen (CMD_ESC = 111)
+    // Diese Konstanten werden mit 'constexpr' definiert, um Speicherfehler
+    // beim Linken der Queue-Operationen zu vermeiden.
+    static constexpr uint8_t CMD_ESC    = 7; // Das Steuer-Zeichen (echte 7)
+    static constexpr uint8_t ESC_IDLE   = 0; // Folgt auf 7: Bedeutet Leerlauf (Keine Daten)
+    static constexpr uint8_t ESC_SEVEN  = 1; // Folgt auf 7: Bedeutet die Zahl 7 (Echte Daten)
+
 private:
     PinConfig config;
     B15F& drv;
 
-    // Threading Variablen
+    // --- Threading und Queues ---
     std::thread workerThread;
-    std::atomic<bool> running; // Flag zum Stoppen des Threads
+    std::atomic<bool> running;    // Flag zur Steuerung der workLoop
 
-    // Daten-Queues
-    std::queue<uint8_t> sendQueue;
-    std::queue<uint8_t> recvQueue;
-    std::mutex queueMutex; // Schutz für ZUGRIFF auf die Queues
+    std::queue<uint8_t> sendQueue; // Puffer für zu sendende 3-Bit-Pakete
+    std::queue<uint8_t> recvQueue; // Puffer für empfangene 3-Bit-Pakete
+    std::mutex queueMutex;         // Mutex zum Schutz beider Queues
 
-    // State
-    bool lastSendClockState = false;
-    bool lastRecvClockState = false;
+    // --- Synchronisations-Zustand ---
+    bool lastSendClockState = false; // Letzter Zustand unseres Takt-Pins
+    bool lastRecvClockState = false; // Letzter Zustand des Partner-Takt-Pins
 
-    // Interne Methoden
+    // --- Protokoll-Zustand (Sender) ---
+    bool sendingEscapeSequence = false; // Sind wir im 2. Takt einer Escape-Sequenz?
+    uint8_t secondNibbleToSend = 0;    // Was im 2. Takt gesendet werden muss
+
+    // --- Protokoll-Zustand (Empfänger) ---
+    bool receivingEscapeSequence = false; // Haben wir im letzten Takt eine 7 gesehen?
+
+    // --- Interne Methoden ---
     uint8_t makeMask(const std::vector<int>& pins);
-    void setActive();
-    bool determineRoleByTimeout();
-
-    // Die Loop-Methode, die im Thread läuft
-    void workLoop();
+    void setActive(); // Setzt Clock-Pin auf HIGH (wird nur im Handshake verwendet)
+    bool determineRoleByTimeout(); // Master/Slave Aushandlung
+    void workLoop(); // Die Hauptschleife, die im Thread läuft
 
 public:
     ConnectionHandler(PinConfig cfg, B15F& drv_ref);
     ~ConnectionHandler();
 
-    void connect();       // Handshake (blockierend)
-    void start();         // Startet den Hintergrund-Thread
-    void stop();          // Stoppt den Thread
+    void connect();
+    void start();
+    void stop();
 
-    // Thread-Safe Schnittstellen für die Main
+    // Thread-Safe Schnittstelle für die Anwendung (TransferLayer)
     void send3Bit(uint8_t data);
-    bool getReceived3Bit(uint8_t& data); // Gibt false zurück, wenn Queue leer
+    bool getReceived3Bit(uint8_t& data);
 };
 
 #endif

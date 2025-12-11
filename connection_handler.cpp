@@ -39,8 +39,8 @@ bool ConnectionHandler::determineRoleByTimeout() {
     // Check auf Geister-Signal
     uint8_t check = drv.getRegister(&PINA);
     if ((check >> config.EmpfangsTaktPin) & 1) {
-        cout << "\nACHTUNG: Empfangs-Leitung ist SOFORT High!" << endl;
-        cout << "Bitte Partner-Board resetten und Enter druecken..." << endl;
+        cout << "\n[Sync]: ACHTUNG Empfangs-Leitung ist SOFORT High!" << endl;
+        cout << "[Sync]: Bitte Partner-Board resetten und Enter druecken..." << endl;
         cin.get();
     }
 
@@ -67,16 +67,16 @@ void ConnectionHandler::connect() {
     bool isClient = determineRoleByTimeout();
 
     if (isClient) {
-        cout << "-> Rolle: Client (Antworte dem Master)" << endl;
+        cout << "[Sync]: Rolle - Client (Antworte dem Master)" << endl;
         setActive();
     } else {
-        cout << "-> Rolle: Server (Warte auf Antwort...)" << endl;
+        cout << "[Sync]: Rolle - Server (Warte auf Antwort...)" << endl;
         setActive();
 
         while(true) {
             uint8_t input = drv.getRegister(&PINA);
             if ((input >> config.EmpfangsTaktPin) & 1) {
-                cout << "Partner hat geantwortet!" << endl;
+                cout << "[Sync]: Partner hat geantwortet!" << endl;
                 break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -88,7 +88,7 @@ void ConnectionHandler::connect() {
     uint8_t input = drv.getRegister(&PINA);
     lastRecvClockState = (input >> config.EmpfangsTaktPin) & 1;
 
-    cout << "--- HANDSHAKE COMPLETE ---" << endl;
+    cout << "[Sync]: HANDSHAKE COMPLETE" << endl;
 }
 
 // --- Threading Methoden ---
@@ -126,34 +126,55 @@ bool ConnectionHandler::getReceived3Bit(uint8_t& data) {
     return true;
 }
 
-// --- Die Hauptschleife im Hintergrund ---
 void ConnectionHandler::workLoop() {
     while (running) {
-        // 1. Daten zum Senden holen
+        // --- SENDER LOGIK (State Machine) ---
         uint8_t dataToSend = 0;
-        bool hasData = false;
 
-        {
-            std::lock_guard<std::mutex> lock(queueMutex);
-            if (!sendQueue.empty()) {
-                dataToSend = sendQueue.front();
-                sendQueue.pop();
-                hasData = true;
+        if (sendingEscapeSequence) {
+            // Wir sind im Schritt 2 einer Sequenz (senden gerade das Byte nach der 7)
+            dataToSend = secondNibbleToSend;
+            sendingEscapeSequence = false; // Sequenz fertig
+        }
+        else {
+            // Schritt 1: Schauen, was in der Queue liegt
+            bool hasData = false;
+            uint8_t rawVal = 0;
+
+            {
+                std::lock_guard<std::mutex> lock(queueMutex);
+                if (!sendQueue.empty()) {
+                    rawVal = sendQueue.front();
+                    sendQueue.pop();
+                    hasData = true;
+                }
+            }
+
+            if (!hasData) {
+                // KEINE DATEN -> Sende IDLE Sequenz (7 dann 0)
+                dataToSend = CMD_ESC;         // Erst die 7 senden
+                secondNibbleToSend = ESC_IDLE; // Merken: Nächstes mal 0 senden
+                sendingEscapeSequence = true;
+            }
+            else if (rawVal == CMD_ESC) {
+                // ECHTE 7 -> Sende Escape Sequenz (7 dann 1)
+                dataToSend = CMD_ESC;          // Erst die 7 senden
+                secondNibbleToSend = ESC_SEVEN; // Merken: Nächstes mal 1 senden
+                sendingEscapeSequence = true;
+            }
+            else {
+                // NORMALE DATEN (0-6) -> Einfach senden
+                dataToSend = rawVal;
+                sendingEscapeSequence = false;
             }
         }
 
-        // Wenn keine Daten da sind, senden wir 0 (Idle).
-        // Später könnte man hier "No-Op" Pakete definieren.
-
-        // 2. SCHREIBEN & SIGNALISIEREN (Clock Toggle)
+        // --- SCHREIBEN ---
         lastSendClockState = !lastSendClockState;
-
-        // Byte bauen: Daten (Bits 0-2) | Clock (Bit 3)
         uint8_t outByte = (dataToSend & 0x07) | (lastSendClockState << config.SendeTaktPin);
         drv.setRegister(&PORTA, outByte);
 
-        // 3. WARTEN auf Bestätigung/Daten vom Partner (Clock Flanke)
-        // Wir warten max 1 Sekunde, damit der Thread nicht ewig blockiert, falls Kabel ab
+        // --- WARTEN (Handshake) ---
         auto waitStart = std::chrono::steady_clock::now();
         bool timeout = false;
 
@@ -162,47 +183,55 @@ void ConnectionHandler::workLoop() {
             bool currentRemoteClock = (input >> config.EmpfangsTaktPin) & 1;
 
             if (currentRemoteClock != lastRecvClockState) {
-                // Flanke erkannt! Partner hat gesendet/bestätigt.
                 lastRecvClockState = currentRemoteClock;
 
-                // 4. LESEN & KORRIGIEREN
-                uint8_t rawData = (input & 0xE0) >> 5; // Bits 5-7 lesen und verschieben
+                // --- LESEN & KORRIGIEREN ---
+                uint8_t rawData = (input & 0xE0) >> 5;
 
-                // --- FIX: Bits spiegeln (0 <-> 2) ---
-                // Falls deine Verkabelung gedreht ist (6 wird 3),
-                // müssen wir Bit 0 und Bit 2 tauschen.
-                uint8_t receivedData = 0;
-                receivedData |= (rawData & 0x01) << 2; // Das unterste Bit wird das oberste
-                receivedData |= (rawData & 0x02);      // Das mittlere Bit bleibt
-                receivedData |= (rawData & 0x04) >> 2; // Das oberste Bit wird das unterste
-                // ------------------------------------
+                uint8_t val = 0;
+                val |= (rawData & 0x01) << 2; // Bit-Fix
+                val |= (rawData & 0x02);
+                val |= (rawData & 0x04) >> 2;
 
-                // In Queue speichern
-                {
-                    std::lock_guard<std::mutex> lock(queueMutex);
-                    recvQueue.push(receivedData);
+                // --- EMPFÄNGER LOGIK (State Machine) ---
+                if (receivingEscapeSequence) {
+                    // Wir haben im letzten Takt eine 7 erhalten. Was bedeutet sie?
+                    receivingEscapeSequence = false; // Reset
+
+                    if (val == ESC_IDLE) {
+                        // 7 -> 0 : Das war nur Leerlauf. Ignorieren.
+                    }
+                    else if (val == ESC_SEVEN) {
+                        // 7 -> 1 : Das war eine echte 7!
+                        std::lock_guard<std::mutex> lock(queueMutex);
+                        recvQueue.push(CMD_ESC); // 7 speichern
+                    }
+                    // Falls was anderes kommt (Protokollfehler), ignorieren wir es hier.
                 }
-                break; // Zyklus fertig
+                else {
+                    if (val == CMD_ESC) {
+                        // Wir haben eine 7 erhalten. Das ist ein Steuerzeichen!
+                        // Nichts speichern, sondern Zustand für nächsten Takt merken.
+                        receivingEscapeSequence = true;
+                    }
+                    else {
+                        // Ganz normale Daten (0-6)
+                        std::lock_guard<std::mutex> lock(queueMutex);
+                        recvQueue.push(val);
+                    }
+                }
+
+                break;
             }
 
-            // Timeout Check (z.B. wenn Partner abgestürzt ist)
-            auto now = std::chrono::steady_clock::now();
-            if (std::chrono::duration_cast<std::chrono::milliseconds>(now - waitStart).count() > 1000) {
-               // Timeout - wir machen trotzdem weiter, um nicht zu hängen
-               timeout = true;
-               break;
+            // Timeout Check (1s)
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - waitStart).count() > 1000) {
+               timeout = true; break;
             }
-
-            // Ganz kurzes Sleep im Polling
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
 
-        if (timeout && running) {
-             // Optional: Fehler ausgeben oder ignorieren
-             // cout << "[Warning] Timeout waiting for Partner Clock" << endl;
-        }
-
-        // 5. ENTWICKLUNGS-BREMSE (Wie gewünscht)
+        // Bremse
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
 }

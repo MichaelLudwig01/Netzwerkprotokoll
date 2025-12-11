@@ -70,29 +70,88 @@ int main() {
     // 3. Handshake
     conn.connect();
 
-    // 4. Worker Thread starten (Kommunikation)
+    // 4. Worker Thread starten (Kommunikation läuft jetzt im Hintergrund!)
     conn.start();
 
-    // 5. Test Thread starten (Tastatur)
-    // HIER: testLoop statt inputLoop
-    std::thread inputThread(testLoop, &conn);
-    inputThread.detach();
+    cout << "[Info]: SYSTEM BEREIT" << endl;
+    cout << "[Info]: Sende jede Sekunde den Wert 5 (101) und empfange Daten..." << endl;
 
-    cout << "--- SYSTEM BEREIT ---" << endl;
-    cout << "Gib eine Zahl ein (z.B. 5, 3, 7) und druecke Enter zum Senden." << endl;
-    cout << "Gib 'q' ein und druecke Enter zum Beenden." << endl;
+    // Zähler für die Zeitsteuerung (damit nicht zu schnell gesendet wird)
+    auto lastSend = std::chrono::steady_clock::now();
 
-    // 6. Main Loop (Nur Anzeige)
     while(keepRunning) {
-        uint8_t dataIn;
-        if (conn.getReceived3Bit(dataIn)) {
-            if (dataIn != 0) {
-                cout << "-> EMPFANGEN: " << (int)dataIn << endl;
-            }
+        // 1. SENDEN
+        auto now = std::chrono::steady_clock::now();
+        // Sende nur einmal pro Sekunde
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastSend).count() >= 1000) {
+            uint8_t valueToSend = 5; // Der Wert 5 (Binär 101)
+
+            // HIER IST DIE KERNAUFRUF zum Senden des 3-Bit-Pakets in die Queue
+            conn.send3Bit(valueToSend);
+
+            cout << "\n[SENDEN]: Sende 3-Bit-Wert: " << (int)valueToSend << "!" << endl;
+            lastSend = now;
         }
+
+        // 2. EMPFANGEN
+        uint8_t dataIn;
+        // HIER IST DER KERNAUFRUF zum Abholen der Daten aus dem Puffer
+        if (conn.getReceived3Bit(dataIn)) {
+            // Wenn der Handler ein Paket aus dem Bus gezogen hat, wird es hier angezeigt.
+            // Die 3 Bit werden anschließend im Buffer gelöscht, unbedingt selbst speichern
+            cout << "[EMPFANGEN]: " << (int)dataIn;
+
+            // Zusatz-Info (für Debugging des Escape-Protokolls)
+            if (dataIn == ConnectionHandler::CMD_ESC) cout << " (Das ist das ESCAPE-Zeichen 7)";
+            if (dataIn == 0) cout << " (Das ist die NULL)";
+
+            cout << endl;
+        }
+
+        // Entlastung für die CPU - bei Bedarf runterpegeln
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
     conn.stop();
     return 0;
 }
+
+/*int main() {
+    // 1. Signal Handler
+    signal(SIGINT, signalHandler);
+
+    // 2. Setup
+    B15F& drv = B15F::getInstance();
+    PinConfig cfg;
+    ConnectionHandler conn(cfg, drv);
+    globalConn = &conn;
+
+    // 3. Handshake
+    conn.connect();
+
+    // 4. Worker Thread starten (Kommunikation)
+    conn.start();
+
+    // Thread starten
+    std::thread inputThread(testLoop, &conn);
+    inputThread.detach();
+
+    cout << "--- SYSTEM BEREIT ---" << endl;
+    cout << "Du kannst jetzt ALLES senden: 000 bis 111." << endl;
+
+    while(keepRunning) {
+        uint8_t dataIn;
+        if (conn.getReceived3Bit(dataIn)) {
+            cout << "-> EMPFANGEN: " << (int)dataIn;
+
+            // Zusatz-Info für dich zur Kontrolle
+            if (dataIn == 0) cout << " (Das ist die NULL)";
+            if (dataIn == 7) cout << " (Das ist die SIEBEN)";
+            cout << endl;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+
+    conn.stop();
+    return 0;
+}*/
