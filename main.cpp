@@ -11,22 +11,29 @@ struct PinConfig {
     int EmpfangsTaktPin = 4;
 };
 
-uint8_t getHex(const std::vector<int>& lines, uint8_t value) {
-    uint8_t result = 0x00;
-    for (size_t i = 0; i < lines.size(); ++i) {
-        if (value & (1 << i)) {
-            result |= (1 << lines[i]);
+// Gibt aus einer Liste von Pins (0–7) die passende 8-Bit-Maske zurück
+uint8_t makeMask(const std::vector<int>& pins) {
+    uint8_t mask = 0;
+    for (int pin : pins) {
+        if (pin >= 0 && pin < 8) {
+            mask |= (1 << pin);
         }
     }
-    return result;
+    return mask;
 }
-
 
 int main() {
     B15F& drv = B15F::getInstance();
     PinConfig cfg;
 
-    drv.setRegister(&DDRA, getHex(cfg.SendePins, 0b1111));
-    
+    uint8_t sendeMask   = makeMask(cfg.SendePins);    // -> 0000 1111
+    uint8_t empfangMask = makeMask(cfg.EmpfangsPins); // -> 1111 0000
+
+    cout << "Sende-Maske:   "   << bitset<8>(sendeMask)   << endl;
+    cout << "Empfang-Maske: "   << bitset<8>(empfangMask) << endl;
+
+    // Sende Register setzen
+    drv.setRegister(&DDRA, sendeMask);
+
     return 0;
 }
