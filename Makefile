@@ -9,7 +9,7 @@ COMPILER_PATH = g++
 # Options
 CFLAGS   = -std=c++17 -O3 -Wall -Wextra
 LDFLAGS  = -lb15fdrv
-OBJECTS  = main.o
+OBJECTS  = main.o connection_handler.o
 OUT      ?= main.elf   # Standardwert, falls kein OUT beim Aufruf gesetzt wird
 
 COMPILE = $(COMPILER_PATH) $(CFLAGS)
