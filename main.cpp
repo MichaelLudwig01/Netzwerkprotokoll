@@ -6,7 +6,7 @@
 #include <b15f/b15f.h>
 
 #include "connection_handler.h"
-#include "monitor.h" // <--- Unsere neue Datei
+#include "monitor.h"
 
 using namespace std;
 
@@ -31,8 +31,9 @@ int main() {
     signal(SIGINT, signalHandler);
     B15F& drv = B15F::getInstance();
     PinConfig cfg;
+    SystemConfig sysCfg{};
 
-    ConnectionHandler conn(cfg, drv);
+    ConnectionHandler conn(cfg, drv, sysCfg);
     globalConn = &conn;
 
     Monitor monitor; // Instanz der neuen Klasse

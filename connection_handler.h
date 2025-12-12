@@ -22,6 +22,24 @@ struct PinConfig {
 };
 
 /**
+ * @struct SystemConfig
+ * @brief Zentrale Konfiguration für die Kommunikations-Timings.
+ */
+struct SystemConfig {
+    /**
+     * @brief Die Pause zwischen zwei Sende/Empfangs-Zyklen in Millisekunden.
+     * Dient nur zu Debug-Zwecken. Sollte für maximale Geschwindigkeit auf 0 gesetzt werden.
+     */
+    int workLoopCyclePauseMs = 500; // Standard: 500 ms
+
+    /**
+     * @brief Maximale Zeit in Sekunden, die auf ein Taktsignal gewartet wird,
+     * um die Master/Slave-Rolle zu bestimmen.
+     */
+    int handshakeTimeoutSec = 5; // NEU: Standard 5 Sekunden
+};
+
+/**
  * @class ConnectionHandler
  * @brief Verwaltet die asynchrone, synchronisierte 3-Bit-Kommunikation.
  */
@@ -37,6 +55,7 @@ public:
 private:
     PinConfig config;
     B15F& drv;
+    const SystemConfig sysConfig;
 
     // --- Threading und Queues ---
     std::thread workerThread;
@@ -64,7 +83,7 @@ private:
     void workLoop(); // Die Hauptschleife, die im Thread läuft
 
 public:
-    ConnectionHandler(PinConfig cfg, B15F& drv_ref);
+    ConnectionHandler(PinConfig cfg, B15F& drv_ref, SystemConfig sys_cfg);
     ~ConnectionHandler();
 
     void connect();

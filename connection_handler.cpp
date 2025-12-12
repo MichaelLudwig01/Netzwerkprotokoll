@@ -4,8 +4,8 @@
 
 using namespace std;
 
-ConnectionHandler::ConnectionHandler(PinConfig cfg, B15F& drv_ref)
-    : config(cfg), drv(drv_ref), running(false) {
+ConnectionHandler::ConnectionHandler(PinConfig cfg, B15F& drv_ref, SystemConfig sys_cfg)
+    : config(cfg), drv(drv_ref), sysConfig(sys_cfg), running(false) { // sysConfig wird initialisiert
 
     drv.setRegister(&PORTA, 0x00);
     uint8_t outputMask = makeMask(config.SendePins);
@@ -34,7 +34,7 @@ void ConnectionHandler::setActive() {
 
 // Hilfsmethode: Rolle aushandeln
 bool ConnectionHandler::determineRoleByTimeout() {
-    cout << "[Sync] Warte auf Verbindungen (Max 5s) ..." << endl;
+    cout << "[Sync] Warte auf Verbindungen (Max " << sysConfig.handshakeTimeoutSec << "s) ..." << endl;
 
     // Check auf Geister-Signal
     uint8_t check = drv.getRegister(&PINA);
@@ -50,7 +50,8 @@ bool ConnectionHandler::determineRoleByTimeout() {
         auto now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - start).count();
 
-        if (elapsed >= 5) {
+        // Hier wird der konfigurierte Timeout verwendet
+        if (elapsed >= sysConfig.handshakeTimeoutSec) {
             return false; // Timeout -> Master
         }
 
@@ -232,6 +233,6 @@ void ConnectionHandler::workLoop() {
         }
 
         // Bremse
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        std::this_thread::sleep_for(std::chrono::milliseconds(sysConfig.workLoopCyclePauseMs));
     }
 }
