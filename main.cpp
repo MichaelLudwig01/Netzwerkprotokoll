@@ -71,7 +71,7 @@ int main() {
             testDataIndex = (testDataIndex + 1) % testDataSize;
 
             //Test Log
-            monitor.logMessage("[Info] Achtung: ESC Sequenz erkannt!");
+            monitor.logMessage("[Info] Test Log Message!");
 
             lastSend = now;
         }
