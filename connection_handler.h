@@ -30,7 +30,7 @@ struct SystemConfig {
      * @brief Die Pause zwischen zwei Sende/Empfangs-Zyklen in Millisekunden.
      * Dient nur zu Debug-Zwecken. Sollte für maximale Geschwindigkeit auf 0 gesetzt werden.
      */
-    int workLoopCyclePauseMs = 500; // Standard: 500 ms
+    int workLoopCyclePauseMs = 500; // Standard: 500 ms // Mehr für's Testen
 
     /**
      * @brief Maximale Zeit in Sekunden, die auf ein Taktsignal gewartet wird,

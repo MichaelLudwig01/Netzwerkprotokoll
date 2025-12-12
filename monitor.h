@@ -6,7 +6,8 @@
 
 class Monitor {
 private:
-    const int colWidth = 25; // Breite einer Spalte
+    const int colWidth = 25; // Breite für TX und RX
+    const int msgWidth = 40; // Breite für die neue Info-Spalte (etwas breiter)
 
     // Private Hilfsmethoden
     std::string formatValue(uint8_t val);
@@ -17,6 +18,9 @@ public:
     void printHeader();
     void logSend(uint8_t val);
     void logRecv(uint8_t val);
+
+    // NEU: Für freie Textausgaben in der 3. Spalte
+    void logMessage(const std::string& msg);
 };
 
 #endif // MONITOR_H

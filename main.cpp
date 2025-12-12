@@ -46,14 +46,33 @@ int main() {
     monitor.printHeader();
     auto lastSend = std::chrono::steady_clock::now();
 
+    //TestData
+    // --- TESTDATEN-DEFINITION ---
+    // Array mit allen 3-Bit-Werten (0 bis 7)
+    const uint8_t testData[] = {0, 1, 2, 3, 4, 5, 6, 7};
+    const size_t testDataSize = sizeof(testData) / sizeof(testData[0]);
+    size_t testDataIndex = 0; // Index für die aktuelle Position im Array
+
     // 4. Loop
     while(keepRunning) {
+
         // --- SENDEN (1x pro Sekunde) ---
         auto now = std::chrono::steady_clock::now();
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastSend).count() >= 1000) {
-            uint8_t val = 5;
+
+            // 1. Wert aus dem Array holen
+            uint8_t val = testData[testDataIndex];
+
+            // 2. Senden
             conn.send3Bit(val);
             monitor.logSend(val);
+
+            // 3. Index erhöhen und "wrap around" (Modulo-Funktion)
+            testDataIndex = (testDataIndex + 1) % testDataSize;
+
+            //Test Log
+            monitor.logMessage("[Info] Achtung: ESC Sequenz erkannt!");
+
             lastSend = now;
         }
 
@@ -63,6 +82,7 @@ int main() {
             monitor.logRecv(dataIn);
         }
 
+        // Entlastung für die CPU
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
