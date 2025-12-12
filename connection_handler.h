@@ -7,6 +7,7 @@
 #include <mutex>
 #include <queue>
 #include <atomic>
+#include "monitor.h"
 
 /**
  * @struct PinConfig
@@ -60,6 +61,7 @@ private:
     // --- Threading und Queues ---
     std::thread workerThread;
     std::atomic<bool> running;    // Flag zur Steuerung der workLoop
+    Monitor& monitor;
 
     std::queue<uint8_t> sendQueue; // Puffer für zu sendende 3-Bit-Pakete
     std::queue<uint8_t> recvQueue; // Puffer für empfangene 3-Bit-Pakete
@@ -82,11 +84,13 @@ private:
     bool determineRoleByTimeout(); // Master/Slave Aushandlung
     void workLoop(); // Die Hauptschleife, die im Thread läuft
 
+    std::atomic<bool> connected;
+
 public:
-    ConnectionHandler(PinConfig cfg, B15F& drv_ref, SystemConfig sys_cfg);
+    ConnectionHandler(PinConfig cfg, B15F& drv_ref, SystemConfig sys_cfg, Monitor& monitor);
     ~ConnectionHandler();
 
-    void connect();
+    bool connect();
     void start();
     void stop();
 

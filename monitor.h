@@ -7,7 +7,7 @@
 class Monitor {
 private:
     const int colWidth = 25; // Breite für TX und RX
-    const int msgWidth = 40; // Breite für die neue Info-Spalte (etwas breiter)
+    const int msgWidth = 70; // Breite für die neue Info-Spalte (etwas breiter)
 
     // Private Hilfsmethoden
     std::string formatValue(uint8_t val);

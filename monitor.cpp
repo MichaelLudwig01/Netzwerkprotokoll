@@ -20,11 +20,8 @@ string Monitor::getNote(uint8_t val) {
 }
 
 void Monitor::printHeader() {
-    // Gesamtlänge der Linie berechnen:
-    // | (2) + col (25) + | (3) + col (25) + | (3) + msg (40) + | (2) = 100
+    // Breite neu berechnen (da msgWidth jetzt größer ist)
     int totalLen = 2 + colWidth + 3 + colWidth + 3 + msgWidth + 2;
-
-    cout << "\033[2J\033[1;1H"; // Clear Screen
 
     cout << string(totalLen, '-') << endl;
     cout << "| " << left << setw(colWidth) << " SENDEN (TX) "
@@ -49,10 +46,20 @@ void Monitor::logRecv(uint8_t val) {
          << " | " << setw(msgWidth) << "" << " |" << endl;
 }
 
-// NEU: Nachricht in Spalte 3 ausgeben
 void Monitor::logMessage(const string& msg) {
-    // Spalte 1: Leer, Spalte 2: Leer, Spalte 3: Nachricht
+    string cleanMsg = msg;
+
+    // 1. Führende Zeilenumbrüche entfernen (Fix für dein Layout-Problem)
+    if (!cleanMsg.empty() && cleanMsg.front() == '\n') {
+        cleanMsg.erase(0, 1);
+    }
+
+    // 2. Abschneiden, falls Text länger als die Spalte ist (Fix für Überlauf)
+    if (cleanMsg.length() > (size_t)msgWidth) {
+        cleanMsg = cleanMsg.substr(0, msgWidth - 3) + "...";
+    }
+
     cout << "| " << setw(colWidth) << ""
          << " | " << setw(colWidth) << ""
-         << " | " << left << setw(msgWidth) << msg << " |" << endl;
+         << " | " << left << setw(msgWidth) << cleanMsg << " |" << endl;
 }

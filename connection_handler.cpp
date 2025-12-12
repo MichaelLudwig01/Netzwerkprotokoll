@@ -4,13 +4,13 @@
 
 using namespace std;
 
-ConnectionHandler::ConnectionHandler(PinConfig cfg, B15F& drv_ref, SystemConfig sys_cfg)
-    : config(cfg), drv(drv_ref), sysConfig(sys_cfg), running(false) {
+ConnectionHandler::ConnectionHandler(PinConfig cfg, B15F& drv_ref, SystemConfig sys_cfg, Monitor& monitor)
+    : config(cfg), drv(drv_ref), sysConfig(sys_cfg), running(false), monitor(monitor) {
 
     drv.setRegister(&PORTA, 0x00);
     uint8_t outputMask = makeMask(config.SendePins);
     drv.setRegister(&DDRA, outputMask);
-    cout << "[Info] Pins initialisiert." << endl;
+    monitor.logMessage("[Info] Pins initialisiert.");
 }
 
 ConnectionHandler::~ConnectionHandler() {
@@ -33,14 +33,14 @@ void ConnectionHandler::setActive() {
 }
 
 bool ConnectionHandler::determineRoleByTimeout() {
-    cout << "[Sync] Warte auf Verbindungen (Timeout: " << sysConfig.handshakeTimeoutSec << "s)..." << endl;
+    monitor.logMessage("[Sync] Warte auf Verbindungen (Timeout: " + std::to_string(sysConfig.handshakeTimeoutSec) + "s)...");
 
     // Check auf Geister-Signal (optional, lassen wir drin für Diagnose)
     uint8_t check = drv.getRegister(&PINA);
     if ((check >> config.EmpfangsTaktPin) & 1) {
         // Hinweis: Im Grounding-Fall ist alles 0, dieser Check schlägt also nicht an.
         // Falls er doch anschlägt, ist das Kabel falsch gesteckt.
-        cout << "\n[Sync-Warnung]: Leitung ist SOFORT High. Enter fuer Reset..." << endl;
+        monitor.logMessage("\n[Sync-Warnung]: Leitung ist SOFORT High. Enter fuer Reset...");
         // cin.get(); // <--- VORSICHT: Das blockiert im Thread! Besser auskommentieren für Auto-Recovery.
     }
 
@@ -63,56 +63,51 @@ bool ConnectionHandler::determineRoleByTimeout() {
     }
 }
 
-void ConnectionHandler::connect() {
-    // Endlos-Schleife für Reconnect (falls Kabel länger ab ist)
-    while (running) {
-        // Reset der Pins vor jedem Versuch
+bool ConnectionHandler::connect() {
+    while (true) {
         drv.setRegister(&PORTA, 0x00);
 
-        // Versuch der Rollenverteilung
+        // Wir nutzen hier monitor.logMessage statt cout,
+        // damit es auch während einer Recovery sauber aussieht.
+        // (Beim allerersten Start sieht das dann aus wie eine Tabellenzeile, das ist OK).
+
         bool isClient = determineRoleByTimeout();
 
         if (isClient) {
-            cout << "[Sync]: Erkannt als CLIENT. Sende Antwort..." << endl;
+            monitor.logMessage("[Sync]: Erkannt als CLIENT. Sende Antwort..."); // <--- Monitor nutzen!
             setActive();
         } else {
-            cout << "[Sync]: Erkannt als SERVER. Warte auf Partner..." << endl;
+            monitor.logMessage("[Sync]: Erkannt als SERVER. Warte auf Partner..."); // <--- Monitor nutzen!
             setActive();
 
-            // Warten bis Partner antwortet (mit kurzem Timeout für den Loop)
             auto waitStart = std::chrono::steady_clock::now();
             bool partnerFound = false;
             while(true) {
                 uint8_t input = drv.getRegister(&PINA);
                 if ((input >> config.EmpfangsTaktPin) & 1) {
-                    cout << "[Sync]: Partner verbunden!" << endl;
+                    monitor.logMessage("[Sync]: Partner verbunden!"); // <--- Monitor nutzen!
                     partnerFound = true;
                     break;
                 }
 
                 auto now = std::chrono::steady_clock::now();
-                // Wenn wir 10 Sekunden lang als Server warten und nichts kommt,
-                // resetten wir lieber, falls wir durch Grounding in diesen Zustand kamen.
                 if (std::chrono::duration_cast<std::chrono::seconds>(now - waitStart).count() > 10) {
-                    cout << "[Sync]: Timeout beim Warten auf Partner-Antwort. Neustart..." << endl;
+                    monitor.logMessage("[Sync]: Timeout. Neustart..."); // <--- Monitor nutzen!
                     break;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
-
-            if (!partnerFound) continue; // Neuer Versuch von ganz oben
+            if (!partnerFound) continue;
         }
 
-        // Erfolg!
         uint8_t input = drv.getRegister(&PINA);
         lastRecvClockState = (input >> config.EmpfangsTaktPin) & 1;
-
-        // Wir müssen auch unseren eigenen Clock-State resetten, da connect() an PORTA rumgefummelt hat.
-        // setActive() setzt den Takt-Pin auf 1.
         lastSendClockState = true;
 
-        cout << "[Sync]: HANDSHAKE COMPLETE - Verbindung steht." << endl;
-        return; // Raus aus connect()
+        monitor.logMessage("[Sync]: HANDSHAKE COMPLETE."); // <--- Monitor nutzen!
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        return true;
     }
 }
 
@@ -121,7 +116,7 @@ void ConnectionHandler::start() {
     if (running) return;
     running = true;
     workerThread = std::thread(&ConnectionHandler::workLoop, this);
-    cout << "[Thread] Worker gestartet." << endl;
+    monitor.logMessage("[Thread] Worker gestartet..");
 }
 
 void ConnectionHandler::stop() {
@@ -130,7 +125,7 @@ void ConnectionHandler::stop() {
     if (workerThread.joinable()) {
         workerThread.join();
     }
-    cout << "[Thread] Worker gestoppt." << endl;
+    monitor.logMessage("[Thread] Worker gestoppt.");
 }
 
 void ConnectionHandler::send3Bit(uint8_t data) {
@@ -147,14 +142,14 @@ bool ConnectionHandler::getReceived3Bit(uint8_t& data) {
 }
 
 // --- DIE NEUE WORKLOOP MIT FALLBACK ---
+// --- HIER SIND DIE WICHTIGEN ÄNDERUNGEN ---
 void ConnectionHandler::workLoop() {
-    // Lokaler Puffer für das Paket, das wir gerade bearbeiten
     uint8_t currentDataPackage = 0;
-    bool hasNewData = false; // "Haben wir schon ein Paket vorbereitet?"
+    bool hasNewData = false;
 
     while (running) {
 
-        // 1. DATEN VORBEREITEN (Nur wenn wir das letzte erfolgreich gesendet haben)
+        // 1. DATEN VORBEREITEN
         if (!hasNewData) {
             if (sendingEscapeSequence) {
                 currentDataPackage = secondNibbleToSend;
@@ -168,8 +163,14 @@ void ConnectionHandler::workLoop() {
                     std::lock_guard<std::mutex> lock(queueMutex);
                     if (!sendQueue.empty()) {
                         rawVal = sendQueue.front();
-                        sendQueue.pop(); // Hier entfernen wir es aus der Queue -> jetzt MÜSSEN wir es senden
+                        sendQueue.pop();
                         queueHasData = true;
+
+                        // --- NEU: LOGGING BEIM SENDEN ---
+                        // Wir loggen nur echte Nutzerdaten, die wir aus der Queue holen.
+                        // Die Escape-Sequenzen loggen wir nicht extra als "Send",
+                        // sonst verwirrt das (z.B. user schickt 7 -> wir würden 7 und 1 loggen).
+                        monitor.logSend(rawVal);
                     }
                 }
 
@@ -177,6 +178,7 @@ void ConnectionHandler::workLoop() {
                     currentDataPackage = CMD_ESC; // 7
                     secondNibbleToSend = ESC_IDLE; // 0
                     sendingEscapeSequence = true;
+                    // Idle loggen wir NICHT, sonst spammt der Monitor voll
                 }
                 else if (rawVal == CMD_ESC) {
                     currentDataPackage = CMD_ESC; // 7
@@ -188,15 +190,15 @@ void ConnectionHandler::workLoop() {
                     sendingEscapeSequence = false;
                 }
             }
-            hasNewData = true; // Paket ist geladen
+            hasNewData = true;
         }
 
-        // 2. SENDEN
+        // 2. SENDEN (Physisch)
         lastSendClockState = !lastSendClockState;
         uint8_t outByte = (currentDataPackage & 0x07) | (lastSendClockState << config.SendeTaktPin);
         drv.setRegister(&PORTA, outByte);
 
-        // 3. WARTEN AUF BESTÄTIGUNG (Mit Fallback)
+        // 3. WARTEN AUF BESTÄTIGUNG
         auto waitStart = std::chrono::steady_clock::now();
         bool success = false;
 
@@ -205,7 +207,7 @@ void ConnectionHandler::workLoop() {
             bool currentRemoteClock = (input >> config.EmpfangsTaktPin) & 1;
 
             if (currentRemoteClock != lastRecvClockState) {
-                // A) ERFOLG: Partner hat geantwortet
+                // A) ERFOLG
                 lastRecvClockState = currentRemoteClock;
 
                 // Lesen & Verarbeiten
@@ -215,57 +217,59 @@ void ConnectionHandler::workLoop() {
                 val |= (rawData & 0x02);
                 val |= (rawData & 0x04) >> 2;
 
+                // --- EMPFANGEN LOGIK & LOGGING ---
                 if (receivingEscapeSequence) {
                     receivingEscapeSequence = false;
                     if (val == ESC_SEVEN) {
-                        std::lock_guard<std::mutex> lock(queueMutex);
-                        recvQueue.push(CMD_ESC);
+                        // Wir haben eine echte 7 empfangen
+                        {
+                            std::lock_guard<std::mutex> lock(queueMutex);
+                            recvQueue.push(CMD_ESC);
+                        }
+                        // --- NEU: LOGGING ---
+                        monitor.logRecv(CMD_ESC);
                     }
+                    // ESC_IDLE (0) ignorieren wir fürs Logging (ist ja nur Pause)
                 }
                 else {
                     if (val == CMD_ESC) {
                         receivingEscapeSequence = true;
                     }
                     else {
-                        std::lock_guard<std::mutex> lock(queueMutex);
-                        recvQueue.push(val);
+                        // Normale Daten (0-6)
+                        {
+                            std::lock_guard<std::mutex> lock(queueMutex);
+                            recvQueue.push(val);
+                        }
+                        // --- NEU: LOGGING ---
+                        monitor.logRecv(val);
                     }
                 }
 
                 success = true;
-                break; // Raus aus der Warteschleife
+                break;
             }
 
             // B) TIMEOUT / FEHLER
-            // Wir nehmen hier 1 Sekunde Timeout für die reguläre Übertragung.
-            // Wenn das Kabel gezogen wird, schlägt das hier an.
             auto now = std::chrono::steady_clock::now();
             if (std::chrono::duration_cast<std::chrono::milliseconds>(now - waitStart).count() > 1000) {
                success = false;
-               break; // Raus aus der Warteschleife -> Fehlerbehandlung
+               break;
             }
-
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
 
         if (success) {
-            // Alles gut: Wir markieren, dass wir neue Daten brauchen
             hasNewData = false;
-            // Normale Pause
             std::this_thread::sleep_for(std::chrono::milliseconds(sysConfig.workLoopCyclePauseMs));
         }
         else {
-            // FEHLERFALL (Kabel gezogen, Grounding, Absturz Partner)
-            cout << "\n[Error]: Verbindung verloren (Timeout)! Starte Recovery..." << endl;
-
-            // 1. Verbindung neu aushandeln (blockiert, bis es wieder geht)
+            // FEHLERFALL
+            monitor.logMessage("\n[Error]: Verbindung verloren! Starte Recovery...");
             connect();
-
-            cout << "[Recovery]: Verbindung wiederhergestellt. Sende Paket erneut: " << (int)currentDataPackage << endl;
-
-            // 2. WICHTIG: hasNewData bleibt TRUE.
-            // Das bedeutet, im nächsten Schleifendurchlauf senden wir 'currentDataPackage' einfach nochmal.
-            // Da connect() den Status der Pins resettet hat, stimmt unsere Logik wieder.
+            // Nach Recovery senden wir das Paket NOCHMAL, aber wir loggen es nicht nochmal als "SENDEN (TX)",
+            // sondern nur als Info-Nachricht. Das ist sehr übersichtlich.
+            monitor.logMessage("[Recovery]: OK. Sende Paket erneut: " + std::to_string((int)currentDataPackage));
         }
     }
 }
