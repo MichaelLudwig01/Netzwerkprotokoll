@@ -4,10 +4,12 @@
 #include <atomic>
 #include <chrono>
 #include <array>
+#include <string>           // NEU: Für Text-Versand
 #include <b15f/b15f.h>
 
 #include "connection_handler.h"
 #include "monitor.h"
+#include "transfer_layer.h" // NEU: Dein Layer
 
 using namespace std;
 
@@ -28,27 +30,27 @@ int main() {
     B15F& drv = B15F::getInstance();
     PinConfig cfg;
     SystemConfig sysCfg{};
-    sysCfg.workLoopCyclePauseMs = 500;
+
+    // WICHTIG: Zum Testen setzen wir das schneller, sonst wartest du
+    // pro Zeichen (3 Pakete) ewig (3 * 500ms = 1.5 Sekunden pro Buchstabe!)
+    // Wenn es stabil läuft, setz es runter auf 10ms oder 0.
+    sysCfg.workLoopCyclePauseMs = 100;
     sysCfg.handshakeTimeoutSec = 5;
 
     Monitor monitor;
     ConnectionHandler conn(cfg, drv, sysCfg, monitor);
+
+    // NEU: Dein TransferLayer wird auf den ConnectionHandler gesetzt
+    TransferLayer transfer(conn);
+
     globalConn = &conn;
 
-    // --- PHASE 1: Handshake (Text-Modus) ---
+    // --- PHASE 1: Handshake ---
     monitor.printHeader();
     monitor.logMessage("=== SYSTEM INITIALISIERUNG ===");
 
-    // Hier warten wir blockierend, bis die Verbindung wirklich steht.
-    // Dank der Änderung in connection_handler.cpp wartet er am Ende auch 500ms,
-    // damit der Partner sicher bereit ist.
     if (conn.connect()) {
-
-        // --- PHASE 2: Monitor Setup (Verbindung ist da!) ---
         monitor.logMessage("[Info] Handshake erfolgreich.");
-
-        // --- PHASE 3: Worker starten ---
-        // Erst JETZT, wo alles bereit ist, lassen wir den Thread loslegen.
         conn.start();
     }
     else {
@@ -56,31 +58,49 @@ int main() {
         return -1;
     }
 
-    // --- TESTDATEN ---
-    const uint8_t testData[] = {0, 1, 2, 3, 4, 5, 6, 7};
-    const size_t testDataSize = sizeof(testData) / sizeof(testData[0]);
-    size_t testDataIndex = 0;
+    // --- TESTDATEN (Jetzt echter Text!) ---
+    string testMessage = "Hello World ";
+    size_t charIndex = 0;
     auto lastSend = std::chrono::steady_clock::now();
+
+    cout << "\n[Main] Starte Full-Duplex Test. Sende: " << testMessage << endl;
 
     // --- LOOP ---
     while(keepRunning) {
         auto now = std::chrono::steady_clock::now();
 
-        // Senden
-        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastSend).count() >= 1000) {
-            uint8_t val = testData[testDataIndex];
-            conn.send3Bit(val);
-            testDataIndex = (testDataIndex + 1) % testDataSize;
+        // --- SENDEN (Über deinen Layer) ---
+        // Sende alle 500ms ein Zeichen
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastSend).count() >= 500) {
+
+            // Wir holen uns den aktuellen Buchstaben
+            char charToSend = testMessage[charIndex];
+
+            // Wir nutzen DEINEN Layer (sendet 3 Pakete im Hintergrund)
+            // Cast auf uint8_t ist sauberer, aber char geht auch implizit
+            transfer.sendByte((uint8_t)charToSend);
+
+            // Debug Ausgabe
+            cout << " >> Sende: " << charToSend << endl;
+
+            // Nächstes Zeichen vorbereiten
+            charIndex = (charIndex + 1) % testMessage.length();
             lastSend = now;
         }
 
-        // Empfangen
-        /*uint8_t dataIn;
-        if (conn.getReceived3Bit(dataIn)) {
-            monitor.logRecv(dataIn);
-        }*/
+        // --- EMPFANGEN (Über deinen Layer) ---
+        uint8_t receivedByte;
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        // receiveByte setzt die 3-Bit-Schnipsel wieder zusammen.
+        // Es gibt erst 'true' zurück, wenn 3 Schnipsel da waren und das Byte fertig ist.
+        if (transfer.receiveByte(receivedByte)) {
+
+            // Ausgabe: Wir casten zurück zu char, damit wir Text sehen
+            cout << " << Empfangen: " << (char)receivedByte << " (" << (int)receivedByte << ")" << endl;
+        }
+
+        // Kurze Pause für die CPU
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
     conn.stop();
