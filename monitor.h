@@ -19,6 +19,10 @@ public:
     void logSend(uint8_t val);
     void logRecv(uint8_t val);
 
+    // Protokolliert ganze Strings (Nachrichten oder Fehler) in Spalte 3
+    void logSendString(const std::string& msg); // NEU
+    void logRecvString(const std::string& msg); // NEU
+
     // NEU: Für freie Textausgaben in der 3. Spalte
     void logMessage(const std::string& msg);
 };

@@ -170,7 +170,7 @@ void ConnectionHandler::workLoop() {
                         // Wir loggen nur echte Nutzerdaten, die wir aus der Queue holen.
                         // Die Escape-Sequenzen loggen wir nicht extra als "Send",
                         // sonst verwirrt das (z.B. user schickt 7 -> wir würden 7 und 1 loggen).
-                        monitor.logSend(rawVal);
+                        // monitor.logSend(rawVal);
                     }
                 }
 
@@ -227,7 +227,7 @@ void ConnectionHandler::workLoop() {
                             recvQueue.push(CMD_ESC);
                         }
                         // --- NEU: LOGGING ---
-                        monitor.logRecv(CMD_ESC);
+                        //monitor.logRecv(CMD_ESC);
                     }
                     // ESC_IDLE (0) ignorieren wir fürs Logging (ist ja nur Pause)
                 }
@@ -242,7 +242,7 @@ void ConnectionHandler::workLoop() {
                             recvQueue.push(val);
                         }
                         // --- NEU: LOGGING ---
-                        monitor.logRecv(val);
+                        //monitor.logRecv(val);
                     }
                 }
 

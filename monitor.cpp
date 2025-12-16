@@ -1,26 +1,31 @@
 #include "monitor.h"
 #include "connection_handler.h"
+#include "protocol.h" // Für CHAR_NAK
 #include <iostream>
 #include <iomanip> // Für setw
 #include <bitset>
+#include <sstream> // Für String-Stream (wird für formatValue nicht gebraucht, aber gut zu wissen)
 
 using namespace std;
 
-// Hilfsfunktion: Konvertiert Zahl zu "5 (101)" String
+// --- Hilfsfunktionen (Unverändert) ---
+
+// Konvertiert Zahl zu "5 (101)" String
 string Monitor::formatValue(uint8_t val) {
     string bin = bitset<3>(val).to_string();
     return to_string((int)val) + " (" + bin + ")";
 }
 
-// Hilfsfunktion: Fügt Spezial-Infos hinzu
+// Fügt Spezial-Infos hinzu
 string Monitor::getNote(uint8_t val) {
     if (val == ConnectionHandler::CMD_ESC) return " [ESC]";
     if (val == 0) return " [NULL]";
     return "";
 }
 
+// --- Header (Unverändert) ---
+
 void Monitor::printHeader() {
-    // Breite neu berechnen (da msgWidth jetzt größer ist)
     int totalLen = 2 + colWidth + 3 + colWidth + 3 + msgWidth + 2;
 
     cout << string(totalLen, '-') << endl;
@@ -30,9 +35,10 @@ void Monitor::printHeader() {
     cout << string(totalLen, '-') << endl;
 }
 
+// --- Bit-Logs (Korrekt umbenannt und vereinfacht) ---
+
 void Monitor::logSend(uint8_t val) {
     string text = formatValue(val);
-    // Spalte 1: Text, Spalte 2: Leer, Spalte 3: Leer
     cout << "| " << left << setw(colWidth) << text
          << " | " << setw(colWidth) << ""
          << " | " << setw(msgWidth) << "" << " |" << endl;
@@ -40,11 +46,43 @@ void Monitor::logSend(uint8_t val) {
 
 void Monitor::logRecv(uint8_t val) {
     string text = formatValue(val) + getNote(val);
-    // Spalte 1: Leer, Spalte 2: Text, Spalte 3: Leer
     cout << "| " << setw(colWidth) << ""
          << " | " << left << setw(colWidth) << text
          << " | " << setw(msgWidth) << "" << " |" << endl;
 }
+
+// --- NEUE STRING-LOGS (Spalte 3) ---
+
+void Monitor::logSendString(const string& msg) {
+    string truncatedMsg = msg;
+    
+    // Text kürzen, falls er länger als die Spaltenbreite ist (colWidth = 25)
+    if (truncatedMsg.length() > (size_t)colWidth) {
+        truncatedMsg = truncatedMsg.substr(0, colWidth - 3) + "...";
+    }
+    
+    // Spalte 1: Text (String), Spalte 2 & 3: Leer
+    cout << "| " << left << setw(colWidth) << truncatedMsg
+         << " | " << setw(colWidth) << ""
+         << " | " << setw(msgWidth) << "" << " |" << endl;
+}
+
+void Monitor::logRecvString(const string& msg) {
+    string truncatedMsg = msg;
+    
+    // Text kürzen
+    if (truncatedMsg.length() > (size_t)colWidth) {
+        truncatedMsg = truncatedMsg.substr(0, colWidth - 3) + "...";
+    }
+
+    // Spalte 1: Leer, Spalte 2: Text (String), Spalte 3: Leer
+    cout << "| " << setw(colWidth) << ""
+         << " | " << left << setw(colWidth) << truncatedMsg
+         << " | " << setw(msgWidth) << "" << " |" << endl;
+}
+
+
+// --- Allgemeine Message-Log (Unverändert, aber nutzt jetzt die neuen String-Methoden) ---
 
 void Monitor::logMessage(const string& msg) {
     string cleanMsg = msg;
@@ -59,6 +97,7 @@ void Monitor::logMessage(const string& msg) {
         cleanMsg = cleanMsg.substr(0, msgWidth - 3) + "...";
     }
 
+    // Ausgabe in Spalte 3 (INFO / LOG)
     cout << "| " << setw(colWidth) << ""
          << " | " << setw(colWidth) << ""
          << " | " << left << setw(msgWidth) << cleanMsg << " |" << endl;

@@ -16,25 +16,28 @@ void TransferLayer::sendByte(uint8_t inByte) {
 bool TransferLayer::receiveByte(uint8_t& outByte) {
     uint8_t inbox = 0;
 
-    if (!m_connection.getReceived3Bit(inbox)) {             // breche direkt ab, falls kein 3 Bit Paket anliegt
-        return false;
-    }
+    // ÄNDERUNG: 'while' statt 'if'.
+    // Wir holen so lange 3-Bit-Pakete, bis die Queue leer ist ODER wir fertig sind.
+    while (m_connection.getReceived3Bit(inbox)) {
 
-    switch (m_nibbleCounter) {
-        case 0:
-            m_currentByteConstruct = 0;                        // reset variable
-            m_currentByteConstruct |= (inbox & 0x07) << 5;     // bits: 765.....
-            m_nibbleCounter++;
-            break;
-        case 1:
-            m_currentByteConstruct |= (inbox & 0x07) << 2;     // bits: ...432..
-            m_nibbleCounter++;
-            break;
-        case 2:
-            m_currentByteConstruct |= (inbox & 0x03);          // bits: ......10
-            outByte = m_currentByteConstruct;
-            m_nibbleCounter = 0;
-            return true;                                       // fertich
+        switch (m_nibbleCounter) {
+            case 0:
+                m_currentByteConstruct = 0;
+                m_currentByteConstruct |= (inbox & 0x07) << 5;
+                m_nibbleCounter++;
+                break;
+            case 1:
+                m_currentByteConstruct |= (inbox & 0x07) << 2;
+                m_nibbleCounter++;
+                break;
+            case 2:
+                m_currentByteConstruct |= (inbox & 0x03);
+                outByte = m_currentByteConstruct;
+                m_nibbleCounter = 0;
+                return true; // Byte fertig! Wir geben true zurück.
+        }
     }
-    return false;                                              // da kommt noch was
+    
+    // Wenn wir hier ankommen, war die Queue leer, bevor ein Byte fertig wurde.
+    return false;
 }
