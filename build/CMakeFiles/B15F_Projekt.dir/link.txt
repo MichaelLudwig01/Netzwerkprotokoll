@@ -1,0 +1,1 @@
+/usr/bin/avr-g++ -g CMakeFiles/B15F_Projekt.dir/main.cpp.o CMakeFiles/B15F_Projekt.dir/connection_handler.cpp.o CMakeFiles/B15F_Projekt.dir/monitor.cpp.o CMakeFiles/B15F_Projekt.dir/transfer_layer.cpp.o -o B15F_Projekt 

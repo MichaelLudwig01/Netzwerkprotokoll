@@ -61,32 +61,23 @@ int main() {
     // --- TESTDATEN (Jetzt echter Text!) ---
     string testMessage = "Hello World ";
     size_t charIndex = 0;
-    auto lastSend = std::chrono::steady_clock::now();
 
-    cout << "\n[Main] Starte Full-Duplex Test. Sende: " << testMessage << endl;
+    monitor.logMessage("[Main] Starte Full-Duplex Test. Sende: " + testMessage);
 
     // --- LOOP ---
     while(keepRunning) {
-        auto now = std::chrono::steady_clock::now();
 
-        // --- SENDEN (Über deinen Layer) ---
-        // Sende alle 500ms ein Zeichen
-        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastSend).count() >= 500) {
+        // Wir holen uns den aktuellen Buchstaben
+        char charToSend = testMessage[charIndex];
 
-            // Wir holen uns den aktuellen Buchstaben
-            char charToSend = testMessage[charIndex];
+        // Wir nutzen DEINEN Layer (sendet 3 Pakete im Hintergrund)
+        // Cast auf uint8_t ist sauberer, aber char geht auch implizit
+        transfer.sendByte((uint8_t)charToSend);
 
-            // Wir nutzen DEINEN Layer (sendet 3 Pakete im Hintergrund)
-            // Cast auf uint8_t ist sauberer, aber char geht auch implizit
-            transfer.sendByte((uint8_t)charToSend);
+        monitor.logMessage(" >> Sende: " + charToSend);
 
-            // Debug Ausgabe
-            cout << " >> Sende: " << charToSend << endl;
-
-            // Nächstes Zeichen vorbereiten
-            charIndex = (charIndex + 1) % testMessage.length();
-            lastSend = now;
-        }
+        // Debug Ausgabe
+        charIndex = (charIndex + 1) % testMessage.length();
 
         // --- EMPFANGEN (Über deinen Layer) ---
         uint8_t receivedByte;
@@ -96,11 +87,11 @@ int main() {
         if (transfer.receiveByte(receivedByte)) {
 
             // Ausgabe: Wir casten zurück zu char, damit wir Text sehen
-            cout << " << Empfangen: " << (char)receivedByte << " (" << (int)receivedByte << ")" << endl;
+            monitor.logMessage(" << Empfangen: " + std::to_string((char)receivedByte) + " (" + std::to_string((int)receivedByte) + ")");
         }
 
         // Kurze Pause für die CPU
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
     }
 
     conn.stop();
