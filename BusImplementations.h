@@ -3,7 +3,7 @@
 #include "IDataBus3Data1Sync.h"
 
 #ifdef USE_ARDUINO
-#include <Arduino.h>
+#include </Users/florianfischer/Library/Arduino15/packages/arduino/hardware/avr/1.8.6/cores/arduino/Arduino.h>
 
 class ArduinoBus3Data1Sync : public IDataBus3Data1Sync {
     uint8_t dataPins[3];
