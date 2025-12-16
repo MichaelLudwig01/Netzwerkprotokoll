@@ -4,18 +4,21 @@
 #include <atomic>
 #include <chrono>
 #include <array>
-#include <string>           // NEU: Für Text-Versand
+#include <string>
+#include <vector>           // WICHTIG für den Buffer
 #include <b15f/b15f.h>
 
 #include "connection_handler.h"
 #include "monitor.h"
-#include "transfer_layer.h" // NEU: Dein Layer
+#include "transfer_layer.h"
+#include "protocol.h"       // Dein neues Protokoll
 
 using namespace std;
 
 ConnectionHandler* globalConn = nullptr;
 std::atomic<bool> keepRunning(true);
 
+// Signal Handler für sauberes Beenden bei STRG+C
 void signalHandler(int signum) {
     keepRunning = false;
     if (globalConn) globalConn->stop();
@@ -31,17 +34,13 @@ int main() {
     PinConfig cfg;
     SystemConfig sysCfg{};
 
-    // WICHTIG: Zum Testen setzen wir das schneller, sonst wartest du
-    // pro Zeichen (3 Pakete) ewig (3 * 500ms = 1.5 Sekunden pro Buchstabe!)
-    // Wenn es stabil läuft, setz es runter auf 10ms oder 0.
-    sysCfg.workLoopCyclePauseMs = 100;
+    // Tuning für Geschwindigkeit
+    sysCfg.workLoopCyclePauseMs = 100; // Hardware-Polling Rate
     sysCfg.handshakeTimeoutSec = 5;
 
     Monitor monitor;
     ConnectionHandler conn(cfg, drv, sysCfg, monitor);
-
-    // NEU: Dein TransferLayer wird auf den ConnectionHandler gesetzt
-    TransferLayer transfer(conn);
+    TransferLayer transfer(conn); // Dein Layer
 
     globalConn = &conn;
 
@@ -50,7 +49,7 @@ int main() {
     monitor.logMessage("=== SYSTEM INITIALISIERUNG ===");
 
     if (conn.connect()) {
-        monitor.logMessage("[Info] Handshake erfolgreich.");
+        monitor.logMessage("[Info] Handshake erfolgreich. Protokoll-Modus aktiv.");
         conn.start();
     }
     else {
@@ -58,40 +57,92 @@ int main() {
         return -1;
     }
 
-    // --- TESTDATEN (Jetzt echter Text!) ---
-    string testMessage = "Hello World ";
-    size_t charIndex = 0;
+    // --- VARIABLEN FÜR DAS PROTOKOLL ---
 
-    monitor.logMessage("[Main] Starte Full-Duplex Test. Sende: " + testMessage);
+    // Senden
+    string messageText = "Hello B15F";
+    // NEU: Wir merken uns, was wir zuletzt gesendet haben für den Resend
+    string lastMessagePayload = "";
 
-    // --- LOOP ---
+    auto lastSendTime = std::chrono::steady_clock::now();
+
+    // Empfangen
+    std::vector<uint8_t> rxBuffer;
+    bool isReceivingFrame = false;
+
+    monitor.logMessage("[Main] Loop gestartet.");
+
     while(keepRunning) {
+        auto now = std::chrono::steady_clock::now();
 
-        // Wir holen uns den aktuellen Buchstaben
-        char charToSend = testMessage[charIndex];
+        // ---------------------------------------------------------
+        // A. REGULÄRES SENDEN (Timer)
+        // ---------------------------------------------------------
+        if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastSendTime).count() >= 3000) {
 
-        // Wir nutzen DEINEN Layer (sendet 3 Pakete im Hintergrund)
-        // Cast auf uint8_t ist sauberer, aber char geht auch implizit
-        transfer.sendByte((uint8_t)charToSend);
+            // Nachricht merken!
+            lastMessagePayload = messageText;
 
-        monitor.logMessage(" >> Sende: " + charToSend);
+            monitor.logMessage("[TX] Sende: '" + lastMessagePayload + "'");
+            std::vector<uint8_t> frame = Protocol::packMessage(lastMessagePayload);
 
-        // Debug Ausgabe
-        charIndex = (charIndex + 1) % testMessage.length();
-
-        // --- EMPFANGEN (Über deinen Layer) ---
-        uint8_t receivedByte;
-
-        // receiveByte setzt die 3-Bit-Schnipsel wieder zusammen.
-        // Es gibt erst 'true' zurück, wenn 3 Schnipsel da waren und das Byte fertig ist.
-        if (transfer.receiveByte(receivedByte)) {
-
-            // Ausgabe: Wir casten zurück zu char, damit wir Text sehen
-            monitor.logMessage(" << Empfangen: " + std::to_string((char)receivedByte) + " (" + std::to_string((int)receivedByte) + ")");
+            for (uint8_t byte : frame) {
+                transfer.sendByte(byte);
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            lastSendTime = now;
         }
 
-        // Kurze Pause für die CPU
-        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        // ---------------------------------------------------------
+        // B. EMPFANGEN & REAGIEREN
+        // ---------------------------------------------------------
+        uint8_t receivedByte;
+
+        if (transfer.receiveByte(receivedByte)) {
+
+            // --- LOGIK 1: NAK empfangen? (Der andere beschwert sich!) ---
+            if (receivedByte == CHAR_NAK) {
+                monitor.logMessage(" !! [RX NAK] Partner meldet Fehler! Sende Wiederholung...");
+
+                // Wir senden den letzten Text SOFORT nochmal
+                if (!lastMessagePayload.empty()) {
+                     std::vector<uint8_t> frame = Protocol::packMessage(lastMessagePayload);
+                     for (uint8_t byte : frame) {
+                        transfer.sendByte(byte);
+                        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                    }
+                }
+            }
+
+            // --- LOGIK 2: Frame Empfang (State Machine) ---
+            else if (receivedByte == CHAR_SOH) {
+                isReceivingFrame = true;
+                rxBuffer.clear();
+                rxBuffer.push_back(receivedByte);
+            }
+            else if (isReceivingFrame) {
+                rxBuffer.push_back(receivedByte);
+
+                if (receivedByte == CHAR_ETX) {
+                    isReceivingFrame = false;
+
+                    string extractedMessage;
+                    if (Protocol::unpackMessage(rxBuffer, extractedMessage)) {
+                        // Alles super
+                        monitor.logMessage(" << [RX VALID] Nachricht: " + extractedMessage);
+                    } else {
+                        // FEHLER! Checksumme falsch.
+                        monitor.logMessage(" !! [RX ERROR] Korruptes Paket! Sende NAK.");
+
+                        // WICHTIG: Wir senden das Beschwerde-Signal zurück
+                        transfer.sendByte(CHAR_NAK);
+                    }
+                }
+            }
+        }
+
+        // Kurze Pause, um CPU-Last niedrig zu halten, aber schnell genug für Empfang zu bleiben
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
     conn.stop();
