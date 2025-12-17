@@ -26,4 +26,4 @@ OUT/
 # (Passe den Pfad an, wenn der Ort der Datei nicht im Projekt liegt!)
 # */*random.bin
 
-./AusgabeOrdner/*
+AusgabeOrdner/
