@@ -31,7 +31,7 @@ struct SystemConfig {
      * @brief Die Pause zwischen zwei Sende/Empfangs-Zyklen in Millisekunden.
      * Dient nur zu Debug-Zwecken. Sollte für maximale Geschwindigkeit auf 0 gesetzt werden.
      */
-    int workLoopCyclePauseMs = 10; // Standard: 500 ms // Mehr für's Testen
+    int workLoopCyclePauseMs = 50; // Standard: 500 ms // Mehr für's Testen
 
     /**
      * @brief Maximale Zeit in Sekunden, die auf ein Taktsignal gewartet wird,
@@ -57,6 +57,9 @@ private:
     PinConfig config;
     B15F& drv;
     const SystemConfig sysConfig;
+
+    // --- 2. HIER DEN MUTEX EINFÜGEN ---
+    std::mutex hwMutex;
 
     // --- Threading und Queues ---
     std::thread workerThread;
@@ -97,6 +100,8 @@ public:
     // Thread-Safe Schnittstelle für die Anwendung (TransferLayer)
     void send3Bit(uint8_t data);
     bool getReceived3Bit(uint8_t& data);
+
+    void safeHardwareReset();
 };
 
 #endif

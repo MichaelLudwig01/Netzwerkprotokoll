@@ -141,22 +141,21 @@ bool ConnectionHandler::getReceived3Bit(uint8_t& data) {
     return true;
 }
 
-// --- DIE NEUE WORKLOOP MIT FALLBACK ---
-// --- HIER SIND DIE WICHTIGEN ÄNDERUNGEN ---
+// --- DIE SICHERE WORKLOOP ---
 void ConnectionHandler::workLoop() {
     uint8_t currentDataPackage = 0;
     bool hasNewData = false;
 
     while (running) {
 
-        // 1. DATEN VORBEREITEN
+        // 1. DATEN VORBEREITEN (Queue Logik - bleibt gleich)
         if (!hasNewData) {
             if (sendingEscapeSequence) {
                 currentDataPackage = secondNibbleToSend;
                 sendingEscapeSequence = false;
             }
             else {
-                // Queue prüfen
+                // Queue prüfen (mit queueMutex)
                 bool queueHasData = false;
                 uint8_t rawVal = 0;
                 {
@@ -165,24 +164,17 @@ void ConnectionHandler::workLoop() {
                         rawVal = sendQueue.front();
                         sendQueue.pop();
                         queueHasData = true;
-
-                        // --- NEU: LOGGING BEIM SENDEN ---
-                        // Wir loggen nur echte Nutzerdaten, die wir aus der Queue holen.
-                        // Die Escape-Sequenzen loggen wir nicht extra als "Send",
-                        // sonst verwirrt das (z.B. user schickt 7 -> wir würden 7 und 1 loggen).
-                        monitor.logSend(rawVal);
                     }
                 }
 
                 if (!queueHasData) {
-                    currentDataPackage = CMD_ESC; // 7
-                    secondNibbleToSend = ESC_IDLE; // 0
+                    currentDataPackage = CMD_ESC; 
+                    secondNibbleToSend = ESC_IDLE; 
                     sendingEscapeSequence = true;
-                    // Idle loggen wir NICHT, sonst spammt der Monitor voll
                 }
                 else if (rawVal == CMD_ESC) {
-                    currentDataPackage = CMD_ESC; // 7
-                    secondNibbleToSend = ESC_SEVEN; // 1
+                    currentDataPackage = CMD_ESC; 
+                    secondNibbleToSend = ESC_SEVEN; 
                     sendingEscapeSequence = true;
                 }
                 else {
@@ -193,56 +185,58 @@ void ConnectionHandler::workLoop() {
             hasNewData = true;
         }
 
-        // 2. SENDEN (Physisch)
+        // 2. SENDEN (Physisch) - MIT HARDWARE-SCHUTZ
         lastSendClockState = !lastSendClockState;
         uint8_t outByte = (currentDataPackage & 0x07) | (lastSendClockState << config.SendeTaktPin);
-        drv.setRegister(&PORTA, outByte);
+        
+        // --- HIER DER WÄCHTER FÜR DAS SCHREIBEN ---
+        {
+            std::lock_guard<std::mutex> hwLock(hwMutex); // <--- NEU: Sperrt Hardware
+            drv.setRegister(&PORTA, outByte);
+        } // <--- Hier wird automatisch entsperrt
+        // ------------------------------------------
 
         // 3. WARTEN AUF BESTÄTIGUNG
         auto waitStart = std::chrono::steady_clock::now();
         bool success = false;
 
         while (true) {
-            uint8_t input = drv.getRegister(&PINA);
+            uint8_t input = 0;
+
+            // --- HIER DER WÄCHTER FÜR DAS LESEN ---
+            {
+                std::lock_guard<std::mutex> hwLock(hwMutex); // <--- NEU: Sperrt Hardware
+                input = drv.getRegister(&PINA);
+            } // <--- Automatisch entsperrt
+            // --------------------------------------
+
             bool currentRemoteClock = (input >> config.EmpfangsTaktPin) & 1;
 
             if (currentRemoteClock != lastRecvClockState) {
-                // A) ERFOLG
+                // A) ERFOLG - Daten auswerten
                 lastRecvClockState = currentRemoteClock;
 
-                // Lesen & Verarbeiten
                 uint8_t rawData = (input & 0xE0) >> 5;
                 uint8_t val = 0;
                 val |= (rawData & 0x01) << 2;
                 val |= (rawData & 0x02);
                 val |= (rawData & 0x04) >> 2;
 
-                // --- EMPFANGEN LOGIK & LOGGING ---
+                // Empfangs-Logik (Queue push etc.) bleibt gleich...
                 if (receivingEscapeSequence) {
                     receivingEscapeSequence = false;
                     if (val == ESC_SEVEN) {
-                        // Wir haben eine echte 7 empfangen
-                        {
-                            std::lock_guard<std::mutex> lock(queueMutex);
-                            recvQueue.push(CMD_ESC);
-                        }
-                        // --- NEU: LOGGING ---
-                        monitor.logRecv(CMD_ESC);
+                        std::lock_guard<std::mutex> lock(queueMutex);
+                        recvQueue.push(CMD_ESC);
                     }
-                    // ESC_IDLE (0) ignorieren wir fürs Logging (ist ja nur Pause)
                 }
                 else {
                     if (val == CMD_ESC) {
                         receivingEscapeSequence = true;
                     }
                     else {
-                        // Normale Daten (0-6)
-                        {
-                            std::lock_guard<std::mutex> lock(queueMutex);
-                            recvQueue.push(val);
-                        }
-                        // --- NEU: LOGGING ---
-                        monitor.logRecv(val);
+                        std::lock_guard<std::mutex> lock(queueMutex);
+                        recvQueue.push(val);
                     }
                 }
 
@@ -250,26 +244,34 @@ void ConnectionHandler::workLoop() {
                 break;
             }
 
-            // B) TIMEOUT / FEHLER
+            // B) TIMEOUT
             auto now = std::chrono::steady_clock::now();
             if (std::chrono::duration_cast<std::chrono::milliseconds>(now - waitStart).count() > 1000) {
                success = false;
                break;
             }
+            // WICHTIG: Sleep NIEMALS im Mutex-Block machen!
             std::this_thread::sleep_for(std::chrono::microseconds(100));
         }
 
         if (success) {
             hasNewData = false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(sysConfig.workLoopCyclePauseMs));
+            // Speed-Einstellung nutzen
+            if (sysConfig.workLoopCyclePauseMs > 0)
+                std::this_thread::sleep_for(std::chrono::milliseconds(sysConfig.workLoopCyclePauseMs));
         }
         else {
-            // FEHLERFALL
             monitor.logMessage("\n[Error]: Verbindung verloren! Starte Recovery...");
-            connect();
-            // Nach Recovery senden wir das Paket NOCHMAL, aber wir loggen es nicht nochmal als "SENDEN (TX)",
-            // sondern nur als Info-Nachricht. Das ist sehr übersichtlich.
-            monitor.logMessage("[Recovery]: OK. Sende Paket erneut: " + std::to_string((int)currentDataPackage));
+            // Mutex wird in connect() nicht benötigt, da workLoop dann eh wartet/stoppt, 
+            // aber um sicher zu gehen, könntest du connect() auch schützen, 
+            // ist aber hier meist nicht nötig, da Single-Threaded Logic im Fehlerfall.
+            connect(); 
+            monitor.logMessage("[Recovery]: OK.");
         }
     }
+}
+
+void ConnectionHandler::safeHardwareReset() {
+    std::lock_guard<std::mutex> hwLock(hwMutex); // Warten bis workLoop fertig mit Zugriff ist
+    drv.setRegister(&PORTA, 0x00);
 }

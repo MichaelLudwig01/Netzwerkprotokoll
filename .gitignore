@@ -25,3 +25,5 @@ OUT/
 # Die Laboranleitung verweist auf Testdateien, diese sollten ebenfalls ignoriert werden
 # (Passe den Pfad an, wenn der Ort der Datei nicht im Projekt liegt!)
 # */*random.bin
+
+./AusgabeOrdner/*
