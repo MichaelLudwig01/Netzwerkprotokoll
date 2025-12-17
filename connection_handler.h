@@ -58,6 +58,9 @@ private:
     B15F& drv;
     const SystemConfig sysConfig;
 
+    // --- 2. HIER DEN MUTEX EINFÜGEN ---
+    std::mutex hwMutex;
+
     // --- Threading und Queues ---
     std::thread workerThread;
     std::atomic<bool> running;    // Flag zur Steuerung der workLoop
@@ -97,6 +100,8 @@ public:
     // Thread-Safe Schnittstelle für die Anwendung (TransferLayer)
     void send3Bit(uint8_t data);
     bool getReceived3Bit(uint8_t& data);
+
+    void safeHardwareReset();
 };
 
 #endif

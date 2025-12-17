@@ -12,7 +12,7 @@ LDFLAGS  = -lb15fdrv
 OUT_DIR = OUT
 
 # Liste der Objekt-Dateien (ohne Pfad)
-_OBJECTS = main.o connection_handler.o monitor.o transfer_layer.o message_layer.o
+_OBJECTS = main.o connection_handler.o monitor.o transfer_layer.o message_layer.o input_handler.o
 
 # Hier fügen wir den Pfad "OUT/" vor jede .o Datei
 OBJECTS = $(patsubst %,$(OUT_DIR)/%,$(_OBJECTS))

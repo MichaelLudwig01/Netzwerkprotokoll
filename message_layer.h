@@ -3,10 +3,11 @@
 
 #include <string>
 #include <vector>
+#include <fstream>
+#include <filesystem> // NEU: Für file_size
 #include "transfer_layer.h"
 #include "monitor.h"
 
-// WICHTIG: Heißt die Klasse hier wirklich exakt "MessageLayer"?
 class MessageLayer {
 private:
     TransferLayer& m_transfer;
@@ -15,18 +16,30 @@ private:
     // --- Empfangs-Status ---
     std::vector<uint8_t> m_rxBuffer;
     bool m_isReceivingFrame = false;
+    
+    // Für Datei-Empfang
+    std::ofstream m_fileOutStream;
+    bool m_receivingFileMode = false;
+    std::string m_currentFileName;
 
-    // --- Sende-Status (für NAK / Wiederholung) ---
-    std::string m_lastSentMessage; 
+    // --- NEU: Fortschrittsanzeige ---
+    size_t m_totalFileSize = 0;      // Wie groß ist die Datei insgesamt?
+    size_t m_currentBytesReceived = 0; // Wie viel haben wir schon?
+    int m_lastPercentLogged = -1;    // Damit wir nicht spammen (nur bei Änderung loggen)
+    // --------------------------------
 
-    // Interne Hilfsfunktion
+    // --- Sende-Status (ARQ) ---
+    std::string m_lastSentPayload; 
+    uint8_t m_lastSentType;       
+
     void sendFrameRaw(const std::vector<uint8_t>& frame);
 
 public:
     MessageLayer(TransferLayer& transfer, Monitor& monitor);
 
     void sendMessage(const std::string& msg);
+    void sendFile(const std::string& filepath);
     bool update(std::string& outMessage);
 };
 
-#endif // MESSAGE_LAYER_H
+#endif

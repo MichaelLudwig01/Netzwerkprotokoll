@@ -1,0 +1,82 @@
+B15F Full-Duplex File Transfer System
+
+Ein multithreading-fähiges Netzwerkprotokoll für das B15F-Board, das Textnachrichten und große Dateien über eine 8-Bit-Leitung (Twisted Pair) überträgt.
+Features
+
+    Full-Duplex: Gleichzeitiges Senden und Empfangen durch separate Threads.
+
+    Thread-Safe: Hardware-Zugriffe sind durch Mutex geschützt (verhindert Abstürze).
+
+    Dateitransfer: Zerlegt Dateien > 255 Byte automatisch in Chunks und setzt sie beim Empfänger zusammen.
+
+    Pipe-Support: Unterstützt Automatisierung via Linux Pipes (echo "..." | ./main).
+
+Installation & Kompilieren
+
+Das Projekt benötigt C++17 und die B15F-Bibliothek.
+Bash
+
+g++ -std=c++17 -o main main.cpp connection_handler.cpp input_handler.cpp message_layer.cpp monitor.cpp transfer_layer.cpp -lb15f -pthread
+
+Ordnerstruktur
+
+Beim ersten Start erstellt das Programm automatisch zwei Ordner:
+
+    InputOrdner/: Hier müssen Dateien liegen, die gesendet werden sollen.
+
+    AusgabeOrdner/: Hier landen empfangene Dateien.
+
+Bedienung
+
+Starte das Programm auf beiden Boards:
+Bash
+
+./main
+
+Nach dem Handshake ([Sync]: HANDSHAKE COMPLETE) ist das System bereit.
+1. Chatten
+
+Einfach Text tippen und Enter drücken.
+
+    Limit: Max. 255 Zeichen pro Nachricht.
+
+2. Dateien Senden
+
+Lege die Datei (z.B. bild.jpg) in den Ordner InputOrdner/. Befehl im Programm:
+Plaintext
+
+upload bild.jpg
+
+(Hinweis: Nur den Dateinamen angeben, keinen Pfad!)
+3. Automatisierung (Pipes)
+
+Für Skripte oder Abnahme-Tests kann der Input direkt übergeben werden:
+Bash
+
+echo "upload testdatei.bin" | ./main
+
+Das Programm sendet die Datei und bleibt danach im Empfangsmodus.
+Testen der Übertragung (Abnahme)
+
+    Datei erstellen (Sender):
+    Bash
+
+dd if=/dev/urandom of=InputOrdner/test.bin bs=1M count=10
+
+Senden: upload test.bin
+
+Verifizieren (Empfänger):
+Bash
+
+    md5sum InputOrdner/test.bin      # Auf Board A
+    md5sum AusgabeOrdner/test.bin    # Auf Board B
+
+    Die Hashes müssen identisch sein.
+
+Troubleshooting
+
+    Keine Verbindung? Prüfen, ob Kabel gekreuzt sind (Crossover).
+
+    Programm beendet sich nicht? CTRL+C drücken (Signal-Handler setzt Ports sicher auf 0 zurück).
+
+    Fehlerhafte Pakete? Das Protokoll nutzt ARQ (Automatic Repeat Request) und sendet fehlerhafte Pakete automatisch erneut.

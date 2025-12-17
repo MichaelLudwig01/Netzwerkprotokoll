@@ -6,120 +6,92 @@
 #include <iostream>
 #include <cstdint>
 
-/**
- * @brief Definition der Steuerzeichen für das Framing.
- */
-constexpr uint8_t CHAR_SOH = 0x01; // Start of Header
-constexpr uint8_t CHAR_STX = 0x02; // Start of Text
-constexpr uint8_t CHAR_ETX = 0x03; // End of Text
-constexpr uint8_t CHAR_NAK = 0x15; // Payload Fehlerhaft
+// Steuerzeichen
+constexpr uint8_t CHAR_SOH = 0x01; 
+constexpr uint8_t CHAR_STX = 0x02; 
+constexpr uint8_t CHAR_ETX = 0x03; 
+constexpr uint8_t CHAR_NAK = 0x15; 
+
+// Paket-Typen
+constexpr uint8_t TYPE_TEXT       = 0x10; 
+constexpr uint8_t TYPE_FILE_START = 0x20; 
+constexpr uint8_t TYPE_FILE_CHUNK = 0x21; 
+constexpr uint8_t TYPE_FILE_END   = 0x22; 
+
+struct DecodedMessage {
+    std::string payload;
+    uint8_t type;
+};
 
 class Protocol {
 public:
-    /**
-     * @brief Verpackt einen String in ein Byte-Paket (Frame).
-     *
-     * Struktur des Frames:
-     * [SOH] [LÄNGE] [PRÜFSUMME] [STX] [ ... TEXT ... ] [ETX]
-     *
-     * @param message Die zu versendende Nachricht.
-     * @return Ein Vector mit Bytes, bereit zum Senden via TransferLayer.
-     */
-    static std::vector<uint8_t> packMessage(const std::string& message) {
+    static std::vector<uint8_t> packMessage(const std::string& message, uint8_t msgType) {
         std::vector<uint8_t> frame;
+        frame.reserve(message.size() + 6); // Performance-Optimierung
         
-        // --- 1. Header ---
-        frame.push_back(CHAR_SOH);
+        frame.push_back(CHAR_SOH);                       // 0: Start
+        frame.push_back(static_cast<uint8_t>(message.size())); // 1: Länge
+        frame.push_back(msgType);                        // 2: Typ
         
-        // Wir casten die Länge auf 1 Byte. Achtung: Max 255 Zeichen pro Nachricht!
-        uint8_t len = static_cast<uint8_t>(message.length());
-        frame.push_back(len);
+        // 3: Checksumme (berechnet über Text + Typ)
+        uint8_t csum = calculateChecksum(message, msgType);
+        frame.push_back(csum);
 
-        // Die Prüfsumme berechnen wir nur über den eigentlichen Text
-        uint8_t checksum = calculateChecksum(message);
-        frame.push_back(checksum);
+        frame.push_back(CHAR_STX);                       // 4: Start Text
         
-        // --- 2. Body ---
-        frame.push_back(CHAR_STX);
+        // 5...: Payload
         for (char c : message) {
             frame.push_back(static_cast<uint8_t>(c));
         }
         
-        // --- 3. Footer ---
-        frame.push_back(CHAR_ETX);
-        
+        frame.push_back(CHAR_ETX);                       // Ende
         return frame;
     }
 
-    /**
-     * @brief Entpackt ein empfangenes Paket und validiert es.
-     *
-     * Prüft:
-     * 1. Start- (SOH) und End-Byte (ETX)
-     * 2. Ob die empfangene Länge zur Header-Länge passt
-     * 3. Ob die Prüfsumme (XOR) stimmt (Integritäts-Check)
-     *
-     * @param rawFrame Der gesammelte Buffer (muss mit SOH beginnen und ETX enden).
-     * @param outMessage Referenz, in die der extrahierte Text geschrieben wird.
-     * @return true, wenn das Paket valide war, sonst false.
-     */
-    static bool unpackMessage(const std::vector<uint8_t>& rawFrame, std::string& outMessage) {
-        // Minimalgröße: SOH + LEN + CRC + STX + ETX = 5 Bytes (bei leerem Text)
-        if (rawFrame.size() < 5) {
-            std::cerr << "[Protocol] Fehler: Frame zu kurz (" << rawFrame.size() << " Bytes)" << std::endl;
-            return false;
-        }
+    static bool unpackMessage(const std::vector<uint8_t>& rawFrame, DecodedMessage& outMsg) {
+        // Minimum Größe: SOH(1) + LEN(1) + TYP(1) + CSUM(1) + STX(1) + ETX(1) = 6 Bytes
+        if (rawFrame.size() < 6) return false;
 
-        // Rahmen-Check
-        if (rawFrame.front() != CHAR_SOH || rawFrame.back() != CHAR_ETX) {
-            std::cerr << "[Protocol] Fehler: Frame-Grenzen (SOH/ETX) falsch." << std::endl;
-            return false;
-        }
+        // 1. Header Struktur prüfen
+        if (rawFrame[0] != CHAR_SOH) return false;
+        if (rawFrame[4] != CHAR_STX) return false;
+        if (rawFrame.back() != CHAR_ETX) return false;
 
-        // Header auslesen
-        // Index 0: SOH
-        uint8_t expectedLen = rawFrame[1];      // Index 1: Länge
-        uint8_t receivedChecksum = rawFrame[2]; // Index 2: Checksumme
-        // Index 3: STX (Muss da sein)
-        
-        if (rawFrame[3] != CHAR_STX) {
-            std::cerr << "[Protocol] Fehler: STX fehlt an Position 3." << std::endl;
-            return false;
-        }
+        uint8_t expectedLen = rawFrame[1];
+        uint8_t msgType     = rawFrame[2];
+        uint8_t receivedSum = rawFrame[3];
 
-        // Daten extrahieren (Alles zwischen STX und ETX)
+        // 2. Payload extrahieren
         std::string extractedText;
-        // Wir starten bei Index 4 und laufen bis zum vorletzten Element
-        for (size_t i = 4; i < rawFrame.size() - 1; ++i) {
-            extractedText += static_cast<char>(rawFrame[i]);
+        // Daten liegen zwischen Index 5 und dem letzten Byte (ETX)
+        if (rawFrame.size() > 6) {
+            // Kopiere von Index 5 bis Ende-1
+            for (size_t i = 5; i < rawFrame.size() - 1; ++i) {
+                extractedText += static_cast<char>(rawFrame[i]);
+            }
         }
 
-        // Länge prüfen
+        // 3. Länge prüfen
         if (extractedText.length() != expectedLen) {
-            std::cerr << "[Protocol] Fehler: Laenge stimmt nicht! (Header: " 
-                      << (int)expectedLen << ", Echt: " << extractedText.length() << ")" << std::endl;
-            return false;
+            return false; // Länge passt nicht zum Header
         }
 
-        // Checksumme prüfen (Hash-Check)
-        uint8_t calculatedChecksum = calculateChecksum(extractedText);
-        if (calculatedChecksum != receivedChecksum) {
-            std::cerr << "[Protocol] Fehler: Checksumme falsch! (Empfangen: " 
-                      << (int)receivedChecksum << ", Berechnet: " << (int)calculatedChecksum << ")" << std::endl;
-            return false;
+        // 4. Checksumme prüfen
+        uint8_t calcSum = calculateChecksum(extractedText, msgType);
+        if (calcSum != receivedSum) {
+            return false; // Daten korrupt
         }
 
-        // Wenn wir hier sind, ist alles perfekt.
-        outMessage = extractedText;
+        outMsg.payload = extractedText;
+        outMsg.type = msgType;
+        
         return true;
     }
 
 private:
-    /**
-     * @brief Einfache XOR-Prüfsumme (LRC)
-     */
-    static uint8_t calculateChecksum(const std::string& text) {
+    static uint8_t calculateChecksum(const std::string& text, uint8_t type) {
         uint8_t checksum = 0;
+        checksum ^= type; // Typ muss mit in die Checksumme!
         for (char c : text) {
             checksum ^= static_cast<uint8_t>(c);
         }
@@ -127,4 +99,4 @@ private:
     }
 };
 
-#endif // PROTOCOL_H
+#endif
