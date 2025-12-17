@@ -1,82 +1,136 @@
-B15F Full-Duplex File Transfer System
+# B15F Full-Duplex File Transfer System
 
-Ein multithreading-fähiges Netzwerkprotokoll für das B15F-Board, das Textnachrichten und große Dateien über eine 8-Bit-Leitung (Twisted Pair) überträgt.
-Features
+Ein multithreading-fähiges Netzwerkprotokoll für das **B15F-Board**, das Textnachrichten und große Dateien über eine **8-Bit-Leitung (Twisted Pair)** überträgt.
 
-    Full-Duplex: Gleichzeitiges Senden und Empfangen durch separate Threads.
+---
 
-    Thread-Safe: Hardware-Zugriffe sind durch Mutex geschützt (verhindert Abstürze).
+## Features
 
-    Dateitransfer: Zerlegt Dateien > 255 Byte automatisch in Chunks und setzt sie beim Empfänger zusammen.
+- **Full-Duplex**  
+  Gleichzeitiges Senden und Empfangen durch separate Threads.
 
-    Pipe-Support: Unterstützt Automatisierung via Linux Pipes (echo "..." | ./main).
+- **Thread-Safe**  
+  Hardware-Zugriffe sind durch Mutex geschützt (verhindert Abstürze).
 
-Installation & Kompilieren
+- **Dateitransfer**  
+  Zerlegt Dateien > 255 Byte automatisch in Chunks und setzt sie beim Empfänger zusammen.
 
-Das Projekt benötigt C++17 und die B15F-Bibliothek.
-Bash
+- **Pipe-Support**  
+  Unterstützt Automatisierung via Linux Pipes  
+  (`echo "..." | ./main`).
 
-g++ -std=c++17 -o main main.cpp connection_handler.cpp input_handler.cpp message_layer.cpp monitor.cpp transfer_layer.cpp -lb15f -pthread
+---
 
-Ordnerstruktur
+## Installation & Kompilieren
+
+Das Projekt benötigt **C++17** und die **B15F-Bibliothek**.
+
+```bash
+g++ -std=c++17 -o main \
+main.cpp \
+connection_handler.cpp \
+input_handler.cpp \
+message_layer.cpp \
+monitor.cpp \
+transfer_layer.cpp \
+-lb15f -pthread
+````
+
+---
+
+## Ordnerstruktur
 
 Beim ersten Start erstellt das Programm automatisch zwei Ordner:
 
-    InputOrdner/: Hier müssen Dateien liegen, die gesendet werden sollen.
+* **InputOrdner/**
+  Hier müssen Dateien liegen, die gesendet werden sollen.
 
-    AusgabeOrdner/: Hier landen empfangene Dateien.
+* **AusgabeOrdner/**
+  Hier landen empfangene Dateien.
 
-Bedienung
+---
+
+## Bedienung
 
 Starte das Programm auf beiden Boards:
-Bash
 
+```bash
 ./main
+```
 
-Nach dem Handshake ([Sync]: HANDSHAKE COMPLETE) ist das System bereit.
-1. Chatten
+Nach dem Handshake
+`[Sync]: HANDSHAKE COMPLETE`
+ist das System bereit.
 
-Einfach Text tippen und Enter drücken.
+---
 
-    Limit: Max. 255 Zeichen pro Nachricht.
+## 1. Chatten
 
-2. Dateien Senden
+Einfach Text tippen und **Enter** drücken.
 
-Lege die Datei (z.B. bild.jpg) in den Ordner InputOrdner/. Befehl im Programm:
-Plaintext
+* **Limit:** Max. 255 Zeichen pro Nachricht
 
+---
+
+## 2. Dateien senden
+
+Lege die Datei (z. B. `bild.jpg`) in den Ordner `InputOrdner/`.
+
+Befehl im Programm:
+
+```plaintext
 upload bild.jpg
+```
 
-(Hinweis: Nur den Dateinamen angeben, keinen Pfad!)
-3. Automatisierung (Pipes)
+> **Hinweis:**
+> Nur den Dateinamen angeben, keinen Pfad!
+
+---
+
+## 3. Automatisierung (Pipes)
 
 Für Skripte oder Abnahme-Tests kann der Input direkt übergeben werden:
-Bash
 
+```bash
 echo "upload testdatei.bin" | ./main
+```
 
 Das Programm sendet die Datei und bleibt danach im Empfangsmodus.
-Testen der Übertragung (Abnahme)
 
-    Datei erstellen (Sender):
-    Bash
+---
 
+## Testen der Übertragung (Abnahme)
+
+### Datei erstellen (Sender)
+
+```bash
 dd if=/dev/urandom of=InputOrdner/test.bin bs=1M count=10
+```
 
-Senden: upload test.bin
+### Senden
 
-Verifizieren (Empfänger):
-Bash
+```plaintext
+upload test.bin
+```
 
-    md5sum InputOrdner/test.bin      # Auf Board A
-    md5sum AusgabeOrdner/test.bin    # Auf Board B
+### Verifizieren (Empfänger)
 
-    Die Hashes müssen identisch sein.
+```bash
+md5sum InputOrdner/test.bin      # Auf Board A
+md5sum AusgabeOrdner/test.bin    # Auf Board B
+```
 
-Troubleshooting
+✅ Die Hashes müssen identisch sein.
 
-    Keine Verbindung? Prüfen, ob Kabel gekreuzt sind (Crossover).
+---
 
-    Programm beendet sich nicht? CTRL+C drücken (Signal-Handler setzt Ports sicher auf 0 zurück).
+## Troubleshooting
 
-    Fehlerhafte Pakete? Das Protokoll nutzt ARQ (Automatic Repeat Request) und sendet fehlerhafte Pakete automatisch erneut.
+* **Keine Verbindung?**
+  Prüfen, ob Kabel gekreuzt sind (Crossover).
+
+* **Programm beendet sich nicht?**
+  `CTRL+C` drücken (Signal-Handler setzt Ports sicher auf `0` zurück).
+
+* **Fehlerhafte Pakete?**
+  Das Protokoll nutzt **ARQ (Automatic Repeat Request)** und sendet fehlerhafte Pakete automatisch erneut.
