@@ -43,7 +43,7 @@ int main() {
     B15F& drv = B15F::getInstance();
     PinConfig cfg;
     SystemConfig sysCfg;
-    sysCfg.workLoopCyclePauseMs = 10; // Maximale Geschwindigkeit!
+    sysCfg.workLoopCyclePauseMs = 0; // Maximale Geschwindigkeit!
 
     Monitor monitor;
     monitor.printHeader();

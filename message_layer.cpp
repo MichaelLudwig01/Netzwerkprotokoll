@@ -17,7 +17,7 @@ void MessageLayer::sendFrameRaw(const std::vector<uint8_t>& frame) {
     for (uint8_t byte : frame) {
         m_transfer.sendByte(byte);
         // Kleine Pause für Signalstabilität
-        std::this_thread::sleep_for(std::chrono::microseconds(600)); 
+        //std::this_thread::sleep_for(std::chrono::microseconds(600)); 
     }
 }
 

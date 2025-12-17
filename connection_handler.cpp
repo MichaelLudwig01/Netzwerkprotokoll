@@ -251,7 +251,8 @@ void ConnectionHandler::workLoop() {
                break;
             }
             // WICHTIG: Sleep NIEMALS im Mutex-Block machen!
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            //std::this_thread::sleep_for(std::chrono::microseconds(100));
+            std::this_thread::yield();
         }
 
         if (success) {
