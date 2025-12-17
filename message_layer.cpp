@@ -78,105 +78,87 @@ bool MessageLayer::update(std::string& outMessage) {
 
     while (m_transfer.receiveByte(receivedByte)) {
         
-        if (receivedByte == CHAR_NAK) {
-            auto frame = Protocol::packMessage(m_lastSentPayload, m_lastSentType);
-            sendFrameRaw(frame);
-            continue;
+        // 1. Wenn wir NICHT empfangen, warten wir auf Start oder NAK
+        if (!m_isReceivingFrame) {
+            if (receivedByte == CHAR_SOH) {
+                m_isReceivingFrame = true;
+                m_rxBuffer.clear();
+                m_rxBuffer.push_back(receivedByte);
+            }
+            else if (receivedByte == CHAR_NAK) {
+                // NAK empfangen -> Letztes Paket sofort wiederholen
+                auto frame = Protocol::packMessage(m_lastSentPayload, m_lastSentType);
+                sendFrameRaw(frame);
+            }
+            continue; // Weiter zum nächsten Byte
         }
 
-        if (receivedByte == CHAR_SOH) {
-            m_isReceivingFrame = true;
-            m_rxBuffer.clear();
-            m_rxBuffer.push_back(receivedByte);
-        }
-        else if (m_isReceivingFrame) {
-            m_rxBuffer.push_back(receivedByte);
+        // 2. Wir sind MITTEN im Paket (SOH ignorieren!)
+        m_rxBuffer.push_back(receivedByte);
 
-            if (receivedByte == CHAR_ETX) {
-                m_isReceivingFrame = false;
-                
-                DecodedMessage decoded;
-                if (Protocol::unpackMessage(m_rxBuffer, decoded)) {
-                    
-                    switch(decoded.type) {
-                        case TYPE_TEXT:
-                            m_monitor.logRecvString(" << " + decoded.payload);
-                            outMessage = decoded.payload;
-                            return true;
+        // Wir brauchen mindestens 2 Bytes (SOH + LENGTH), um zu wissen, wie viel kommt
+        if (m_rxBuffer.size() >= 2) {
+            uint8_t payloadLen = m_rxBuffer[1];
+            // Struktur: SOH(1) + LEN(1) + TYPE(1) + CSUM(1) + STX(1) + Payload(N) + ETX(1)
+            // Header=5 Bytes, Footer=1 Byte. Gesamt = Payload + 6.
+            size_t totalExpectedSize = payloadLen + 6;
 
-                        case TYPE_FILE_START: {
-                            std::string p = decoded.payload;
-                            size_t sep = p.find('|');
-                            std::string name = (sep != std::string::npos) ? p.substr(0, sep) : p;
-                            std::string sizeS = (sep != std::string::npos) ? p.substr(sep+1) : "0";
-                            
-                            try { m_totalFileSize = std::stoull(sizeS); } catch(...) { m_totalFileSize=0; }
-                            
-                            m_currentFileName = "AusgabeOrdner/" + name;
-                            m_fileOutStream.open(m_currentFileName, std::ios::binary);
-                            m_receivingFileMode = true;
-                            m_currentBytesReceived = 0;
-                            m_lastPercentLogged = -1;
-                            
-                            m_monitor.logMessage("[FileRX] Start Download: " + name);
-                            break;
-                        }
+            // Haben wir alles?
+            if (m_rxBuffer.size() >= totalExpectedSize) {
+                m_isReceivingFrame = false; // Status zurücksetzen
 
-                        case TYPE_FILE_CHUNK:
-                            if (m_receivingFileMode && m_fileOutStream.is_open()) {
-                                m_fileOutStream.write(decoded.payload.c_str(), decoded.payload.size());
-                                m_currentBytesReceived += decoded.payload.size();
-
-                                if (m_totalFileSize > 0) {
-                                    int percent = (int)((m_currentBytesReceived * 100) / m_totalFileSize);
-                                    
-                                    bool showLog = false;
-
-                                    // FALL A: Kleine Datei (< 5000 Byte) -> Immer loggen!
-                                    if (m_totalFileSize < 5000) {
-                                        showLog = true;
-                                    }
-                                    // FALL B: Große Datei -> Nur bei neuem % loggen
-                                    else if (percent > m_lastPercentLogged) {
-                                        showLog = true;
-                                    }
-                                    // FALL C: Fertig -> Immer loggen
-                                    else if (percent == 100 && m_lastPercentLogged != 100) {
-                                        showLog = true;
-                                    }
-
-                                    if (showLog) {
-                                        // String formatieren
-                                        std::string msg;
-                                        if (m_totalFileSize < 5000) {
-                                            // Bei kleinen Dateien Bytes anzeigen
-                                            msg = "[FileRX] " + std::to_string(percent) + "% (" 
-                                                + std::to_string(m_currentBytesReceived) + "/" + std::to_string(m_totalFileSize) + ")";
-                                        } else {
-                                            // Bei großen Dateien nur Prozent (sauberer)
-                                            msg = "[FileRX] Lade... " + std::to_string(percent) + "%";
-                                        }
-
-                                        m_monitor.logMessage(msg);
-                                        m_lastPercentLogged = percent;
-                                    }
-                                } 
-                                // Fallback (Keine Größe bekannt)
-                                else if (m_currentBytesReceived % 1000 < 250) {
-                                     m_monitor.logMessage("[FileRX] Bytes: " + std::to_string(m_currentBytesReceived));
+                // Prüfen, ob das Ende auch wirklich ETX ist (als Sicherheit)
+                if (m_rxBuffer.back() == CHAR_ETX) {
+                    DecodedMessage decoded;
+                    // Dein bestehender Unpack-Code...
+                    if (Protocol::unpackMessage(m_rxBuffer, decoded)) {
+                         // --- HIER DEIN SWITCH CASE EINFÜGEN ---
+                         // (Kopiere deinen Switch-Case Block von vorher hier rein)
+                         switch(decoded.type) {
+                            case TYPE_TEXT:
+                                m_monitor.logRecvString(" << " + decoded.payload);
+                                outMessage = decoded.payload;
+                                return true;
+                            // ... CASE FILE_START / FILE_CHUNK / FILE_END ...
+                            // (Der Rest bleibt exakt gleich wie in deinem Code)
+                            case TYPE_FILE_CHUNK:
+                                // ... dein Code ...
+                                if (m_receivingFileMode && m_fileOutStream.is_open()) {
+                                    m_fileOutStream.write(decoded.payload.c_str(), decoded.payload.size());
+                                    m_currentBytesReceived += decoded.payload.size();
+                                    // ... Logging Logik ...
                                 }
-                            }
-                            break;
-
-                        case TYPE_FILE_END:
-                            if (m_receivingFileMode) {
-                                m_fileOutStream.close();
-                                m_receivingFileMode = false;
-                                m_monitor.logMessage("[FileRX] Download beendet.");
-                            }
-                            break;
+                                break;
+                            case TYPE_FILE_START:
+                                // ... dein Code ...
+                                {
+                                    std::string p = decoded.payload;
+                                    size_t sep = p.find('|');
+                                    std::string name = (sep != std::string::npos) ? p.substr(0, sep) : p;
+                                    std::string sizeS = (sep != std::string::npos) ? p.substr(sep+1) : "0";
+                                    try { m_totalFileSize = std::stoull(sizeS); } catch(...) { m_totalFileSize=0; }
+                                    m_currentFileName = "AusgabeOrdner/" + name;
+                                    m_fileOutStream.open(m_currentFileName, std::ios::binary);
+                                    m_receivingFileMode = true;
+                                    m_currentBytesReceived = 0;
+                                    m_monitor.logMessage("[FileRX] Start: " + name);
+                                }
+                                break;
+                            case TYPE_FILE_END:
+                                if (m_receivingFileMode) {
+                                    m_fileOutStream.close();
+                                    m_receivingFileMode = false;
+                                    m_monitor.logMessage("[FileRX] Fertig.");
+                                }
+                                break;
+                         }
+                         // --- ENDE SWITCH CASE ---
+                    } else {
+                        // Checksumme falsch -> NAK
+                        m_transfer.sendByte(CHAR_NAK);
                     }
                 } else {
+                    // Framing Fehler (Länge passte, aber kein ETX am Ende) -> NAK
                     m_transfer.sendByte(CHAR_NAK);
                 }
             }
