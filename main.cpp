@@ -25,6 +25,11 @@ void signalHandler(int signum) {
 }
 
 int main() {
+
+    string myTextInput;
+    std::cout << "Geben Sie die Nachricht ein, die alle 5 Sekunden gesendet werden soll: ";
+    std::getline(std::cin, myTextInput);
+
     // 1. Setup
     signal(SIGINT, signalHandler);
     B15F& drv = B15F::getInstance();
@@ -54,9 +59,6 @@ int main() {
 
     // Zeitmessung für automatisches Senden
     auto lastSendTime = std::chrono::steady_clock::now();
-    
-    // Input String (Hier fest kodiert, um Threads nicht zu blockieren)
-    string myTextInput = "Hallo Labor - V7 funktioniert!";
 
     monitor.logMessage("[Main] Loop gestartet.");
 
