@@ -10,13 +10,16 @@
 constexpr uint8_t CHAR_SOH = 0x01; 
 constexpr uint8_t CHAR_STX = 0x02; 
 constexpr uint8_t CHAR_ETX = 0x03; 
+constexpr uint8_t CHAR_ACK = 0x06;  // NEU: Acknowledge
 constexpr uint8_t CHAR_NAK = 0x15; 
 
 // Paket-Typen
 constexpr uint8_t TYPE_TEXT       = 0x10; 
 constexpr uint8_t TYPE_FILE_START = 0x20; 
 constexpr uint8_t TYPE_FILE_CHUNK = 0x21; 
-constexpr uint8_t TYPE_FILE_END   = 0x22; 
+constexpr uint8_t TYPE_FILE_END   = 0x22;
+constexpr uint8_t TYPE_RESEND_REQ = 0x30;  // Anforderung Paket X erneut senden 
+constexpr uint8_t TYPE_RESEND_END = 0x31;  // Anforderung FILE_END erneut senden 
 
 struct DecodedMessage {
     std::string payload;
