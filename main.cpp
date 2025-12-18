@@ -17,12 +17,34 @@ ConnectionHandler* globalConn = nullptr;
 InputHandler* globalInput = nullptr;
 std::atomic<bool> keepRunning(true);
 
+#include <filesystem>
+#include <iostream>
+
+namespace fs = std::filesystem;
+
+void deleteAusgabeOrdnerFiles() {
+    const fs::path dir = "./AusgabeOrdner";
+
+    try {
+        if (fs::exists(dir) && fs::is_directory(dir)) {
+            for (const auto& entry : fs::directory_iterator(dir)) {
+                fs::remove_all(entry.path()); // löscht Dateien & Unterordner
+            }
+        }
+    } catch (const fs::filesystem_error& e) {
+        std::cerr << "Fehler beim Löschen von AusgabeOrdner: "
+                  << e.what() << std::endl;
+    }
+}
+
+
 void signalHandler(int signum) {
     keepRunning = false;
     if (globalConn) {
         globalConn->stop();              // Thread stoppen
         globalConn->safeHardwareReset(); // Sicher resetten (statt B15F::getInstance()...)
     }
+    deleteAusgabeOrdnerFiles();
     exit(signum);
 }
 
