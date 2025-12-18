@@ -26,6 +26,7 @@ private:
     size_t m_totalFileSize = 0;      // Wie groß ist die Datei insgesamt?
     size_t m_currentBytesReceived = 0; // Wie viel haben wir schon?
     int m_lastPercentLogged = -1;    // Damit wir nicht spammen (nur bei Änderung loggen)
+    size_t m_rxPacketCount = 0;
     // --------------------------------
 
     // --- Sende-Status (ARQ) ---
