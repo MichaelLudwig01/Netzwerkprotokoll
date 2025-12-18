@@ -42,28 +42,59 @@ void MessageLayer::sendFile(const std::string& filepath) {
         return;
     }
 
+    // Dateigröße ermitteln
     size_t fileSize = 0;
     try { fileSize = std::filesystem::file_size(filepath); } catch (...) {}
 
     std::string filenameOnly = filepath.substr(filepath.find_last_of("/\\") + 1);
+    // Header senden
     std::string headerPayload = filenameOnly + "|" + std::to_string(fileSize);
-
     m_monitor.logMessage("[FileTX] Start: " + filenameOnly + " (" + std::to_string(fileSize) + " Bytes)");
     
     m_lastSentPayload = headerPayload;
     m_lastSentType = TYPE_FILE_START;
     sendFrameRaw(Protocol::packMessage(headerPayload, TYPE_FILE_START));
+    
+    // Kurze Pause, damit der Empfänger die Datei öffnen kann
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
     char buffer[CHUNK_SIZE];
-    while (file.read(buffer, CHUNK_SIZE) || file.gcount() > 0) {
-        std::string chunk(buffer, file.gcount());
+
+    // --- ÄNDERUNG: Sicherere Leseschleife ---
+    while (true) {
+        file.read(buffer, CHUNK_SIZE);
+        std::streamsize bytesRead = file.gcount();
+        if (bytesRead <= 0) break; // Fertig
+
+        std::string chunk(buffer, bytesRead);
+        
+        // Speichern für mögliches Resend
         m_lastSentPayload = chunk;
         m_lastSentType = TYPE_FILE_CHUNK;
+        
+        // Senden
         sendFrameRaw(Protocol::packMessage(chunk, TYPE_FILE_CHUNK));
-        std::this_thread::sleep_for(std::chrono::milliseconds(20)); 
+        
+        // --- DER FIX: Warten & auf NAK lauschen ---
+        // Wir warten 50ms in kleinen 10ms Schritten und prüfen dazwischen den Eingang.
+        for(int i = 0; i < 5; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10)); 
+            
+            uint8_t incByte;
+            // Wir schauen direkt in den TransferLayer, ob ein NAK kam
+            while (m_transfer.receiveByte(incByte)) {
+                if (incByte == CHAR_NAK) {
+                    m_monitor.logMessage("[FileTX] NAK empfangen! Sende Chunk erneut...");
+                    // Sofortiges erneutes Senden des aktuellen Chunks
+                    sendFrameRaw(Protocol::packMessage(m_lastSentPayload, m_lastSentType));
+                    // Schleifenzähler zurücksetzen, um dem Empfänger Zeit zu geben
+                    i = 0; 
+                }
+            }
+        }
     }
 
+    // Ende senden
     m_lastSentPayload = "";
     m_lastSentType = TYPE_FILE_END;
     sendFrameRaw(Protocol::packMessage("", TYPE_FILE_END));
@@ -138,6 +169,12 @@ bool MessageLayer::update(std::string& outMessage) {
                                     std::string sizeS = (sep != std::string::npos) ? p.substr(sep+1) : "0";
                                     try { m_totalFileSize = std::stoull(sizeS); } catch(...) { m_totalFileSize=0; }
                                     m_currentFileName = "AusgabeOrdner/" + name;
+                                    // Prüfen, ob noch eine alte Datei offen ist (z.B. durch Verbindungsabbruch)
+                                    if (m_fileOutStream.is_open()) {
+                                        m_monitor.logMessage("[FileRX] Warnung: Alte Datei war noch offen. Schließe sie.");
+                                        m_fileOutStream.close();
+                                    }
+                                    m_fileOutStream.clear();
                                     m_fileOutStream.open(m_currentFileName, std::ios::binary);
                                     m_receivingFileMode = true;
                                     m_currentBytesReceived = 0;
