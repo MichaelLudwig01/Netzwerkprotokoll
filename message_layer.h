@@ -39,13 +39,16 @@ private:
     // --- Warte-Modus für fehlende Pakete ---
     bool m_waitingForResend = false;                 // Warten wir auf erneut gesendete Pakete?
     size_t m_expectedTotalPackets = 0;               // Wie viele Pakete erwarten wir insgesamt?
-    int m_resendWaitCycles = 0;                      // Zähler für Timeout
+    int m_resendWaitCycles = 0;                      // Zähler für Retry
+    int m_noPacketCycles = 0;                        // Zähler für "keine Pakete empfangen"
     
     void finalizeFileWrite();                        // Schreibt Datei wenn komplett
+    void requestFileEndResend();                     // Fordert FILE_END erneut an
 
     // --- Sende-Status ---
     std::string m_lastSentPayload; 
-    uint8_t m_lastSentType;       
+    uint8_t m_lastSentType;
+    uint8_t m_sentTotalPackets = 0;                  // Anzahl gesendeter Pakete (für FILE_END resend)       
 
     void sendFrameRaw(const std::vector<uint8_t>& frame);
     size_t calculateTotalPackets(size_t fileSize);

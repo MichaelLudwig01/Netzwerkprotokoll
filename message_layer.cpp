@@ -140,12 +140,21 @@ void MessageLayer::sendFile(const std::string& filepath) {
     }
 
     // Pause vor Ende-Paket
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     
-    // Ende-Paket senden
+    // Speichere Anzahl Pakete für evtl. Resend
+    m_sentTotalPackets = static_cast<uint8_t>(packetId - 1);
+    
+    // Ende-Paket MEHRFACH senden für Zuverlässigkeit (mit Paketanzahl!)
     m_lastSentPayload = "";
     m_lastSentType = TYPE_FILE_END;
-    sendFrameRaw(Protocol::packMessage("", TYPE_FILE_END));
+    
+    for (int i = 0; i < 3; i++) {
+        std::string endPayload;
+        endPayload += static_cast<char>(m_sentTotalPackets);
+        sendFrameRaw(Protocol::packMessage(endPayload, TYPE_FILE_END));
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    }
     
     m_monitor.logMessage("[FileTX] Erste Runde fertig. " + std::to_string(packetId - 1) + " Pakete gesendet.");
     m_monitor.logMessage("[FileTX] FERTIG! Gesendet: " + std::to_string(bytesSent) + " Bytes");
@@ -157,6 +166,12 @@ void MessageLayer::sendFile(const std::string& filepath) {
 // --------------------------------------------------------------------------
 // EMPFANGEN
 // --------------------------------------------------------------------------
+
+// Fordert FILE_END erneut an (wenn wir denken dass es verloren ging)
+void MessageLayer::requestFileEndResend() {
+    m_monitor.logMessage("[ARQ] Fordere FILE_END erneut an...");
+    sendFrameRaw(Protocol::packMessage("", TYPE_RESEND_END));
+}
 
 // Schreibt die Datei wenn alle Pakete komplett sind
 void MessageLayer::finalizeFileWrite() {
@@ -295,6 +310,7 @@ bool MessageLayer::update(std::string& outMessage) {
                                         
                                         // WICHTIG: Timeout zurücksetzen wenn neues Paket kommt!
                                         m_resendWaitCycles = 0;
+                                        m_noPacketCycles = 0;  // Reset auch für FILE_END-Anforderung
                                         
                                         // Fortschrittsanzeige
                                         int percent = 0;
@@ -382,6 +398,21 @@ bool MessageLayer::update(std::string& outMessage) {
                                     }
                                 }
                                 break;
+                                
+                            case TYPE_RESEND_END:
+                                // Anforderung FILE_END erneut zu senden
+                                m_monitor.logMessage("[ARQ] Empfangen: Anforderung FILE_END erneut zu senden");
+                                // Kurze Pause damit Empfänger sich synchronisieren kann
+                                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                                // FILE_END 3x senden für Zuverlässigkeit
+                                for (int i = 0; i < 3; i++) {
+                                    std::string endPayload;
+                                    endPayload += static_cast<char>(m_sentTotalPackets); // Total Packets
+                                    sendFrameRaw(Protocol::packMessage(endPayload, TYPE_FILE_END));
+                                    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+                                }
+                                m_monitor.logMessage("[ARQ] FILE_END erneut gesendet (3x)!");
+                                break;
                          }
                     } else {
                         // Checksummen-Fehler - Paket verworfen, Frame-Parser zurücksetzen
@@ -399,14 +430,25 @@ bool MessageLayer::update(std::string& outMessage) {
         }
     }
     
-    // Timeout für Warte-Modus mit periodischem Retry
+    // Warte-Modus: Periodisch RESEND_REQ senden bis Pakete ankommen (KEIN TIMEOUT!)
     if (m_waitingForResend) {
         m_resendWaitCycles++;
         
-        // Alle 3 Sekunden (30000 Zyklen à 100µs) RESEND_REQ wiederholen
-        if (m_resendWaitCycles % 30000 == 0) {
-            int retryNum = m_resendWaitCycles / 30000;
-            m_monitor.logMessage("[ARQ] Retry #" + std::to_string(retryNum) + " - Fordere fehlende Pakete erneut an...");
+        // Alle 5 Sekunden (50000 Zyklen à 100µs) RESEND_REQ wiederholen
+        // Kein Timeout - wir warten einfach bis das andere Gerät fertig gesendet hat
+        if (m_resendWaitCycles % 50000 == 0) {
+            int retryNum = m_resendWaitCycles / 50000;
+            
+            // Zähle fehlende Pakete
+            size_t missingCount = 0;
+            for (uint8_t id = 1; id <= m_expectedTotalPackets && id > 0; id++) {
+                if (m_receivedChunks.find(id) == m_receivedChunks.end()) {
+                    missingCount++;
+                }
+            }
+            
+            m_monitor.logMessage("[ARQ] Retry #" + std::to_string(retryNum) + " - Warte auf " + 
+                                std::to_string(missingCount) + " Pakete...");
             
             // Sende erneut RESEND_REQ für alle fehlenden Pakete
             for (uint8_t id = 1; id <= m_expectedTotalPackets && id > 0; id++) {
@@ -414,17 +456,33 @@ bool MessageLayer::update(std::string& outMessage) {
                     std::string reqPayload;
                     reqPayload += static_cast<char>(id);
                     sendFrameRaw(Protocol::packMessage(reqPayload, TYPE_RESEND_REQ));
-                    m_monitor.logMessage("[ARQ] Fordere Paket #" + std::to_string(id) + " an...");
                 }
             }
         }
         
-        // Nach ca. 15 Sekunden (150000 Zyklen à 100µs = 5 Retries) aufgeben
-        if (m_resendWaitCycles > 150000) {
-            m_monitor.logMessage("[ARQ] TIMEOUT nach 5 Retries! Schreibe unvollständige Datei...");
-            finalizeFileWrite();
+        // KEIN TIMEOUT - wir warten unbegrenzt bis alle Pakete da sind
+        // Der Benutzer kann mit CTRL+C abbrechen wenn nötig
+    }
+    
+    // Empfangsmodus-Überwachung: Wenn wir FILE_START bekommen haben aber kein FILE_END
+    // und lange keine Pakete mehr kommen, FILE_END anfordern
+    // WICHTIG: Auch wenn 0 Pakete empfangen wurden! (erstes Paket kann verloren gehen)
+    if (m_receivingFileMode && !m_waitingForResend) {
+        m_noPacketCycles++;
+        
+        // Nach ~5 Sekunden (50000 Zyklen) ohne neue Pakete: FILE_END anfordern
+        // Reduziert von 10s auf 5s für schnellere Recovery
+        if (m_noPacketCycles % 50000 == 0) {
+            int requestNum = m_noPacketCycles / 50000;
+            m_monitor.logMessage("[ARQ] Keine neuen Pakete seit ~5s. Haben " + 
+                                std::to_string(m_receivedChunks.size()) + " Pakete.");
+            m_monitor.logMessage("[ARQ] Fordere FILE_END an (Versuch #" + std::to_string(requestNum) + ")...");
+            requestFileEndResend();
         }
     }
+    
+    // Reset m_noPacketCycles nur wenn wir NICHT im Empfangsmodus sind
+    // (nicht bei Paketempfang - das macht der TYPE_FILE_CHUNK Handler)
     
     return false;
 }
