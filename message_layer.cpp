@@ -365,11 +365,17 @@ bool MessageLayer::update(std::string& outMessage) {
                                     // Sofort senden wenn wir das Paket haben!
                                     auto it = m_sentChunks.find(requestedId);
                                     if (it != m_sentChunks.end()) {
+                                        // Kurze Pause damit Empfänger sich synchronisieren kann
+                                        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                                        
                                         m_monitor.logMessage("[ARQ] Sende Paket #" + std::to_string(requestedId) + " erneut...");
                                         std::string payload;
                                         payload += static_cast<char>(requestedId);
                                         payload += it->second;
                                         sendFrameRaw(Protocol::packMessage(payload, TYPE_FILE_CHUNK));
+                                        
+                                        // Pause nach dem Senden
+                                        std::this_thread::sleep_for(std::chrono::milliseconds(30));
                                         m_monitor.logMessage("[ARQ] Paket #" + std::to_string(requestedId) + " gesendet!");
                                     } else {
                                         m_monitor.logMessage("[ARQ] FEHLER: Paket #" + std::to_string(requestedId) + " nicht mehr vorhanden!");
@@ -378,23 +384,44 @@ bool MessageLayer::update(std::string& outMessage) {
                                 break;
                          }
                     } else {
-                        // Checksummen-Fehler - Paket verworfen
+                        // Checksummen-Fehler - Paket verworfen, Frame-Parser zurücksetzen
                         m_monitor.logMessage("[RX] Checksummen-Fehler! Paket verworfen.");
+                        m_rxBuffer.clear();
+                        m_isReceivingFrame = false;
                     }
                 } else {
-                    // Kein ETX am Ende - Paket verworfen
+                    // Kein ETX am Ende - Frame-Parser zurücksetzen für nächsten Versuch
                     m_monitor.logMessage("[RX] Frame-Fehler! Paket verworfen.");
+                    m_rxBuffer.clear();
+                    m_isReceivingFrame = false;
                 }
             }
         }
     }
     
-    // Timeout für Warte-Modus: Nach vielen Zyklen ohne neue Pakete -> Abbrechen
+    // Timeout für Warte-Modus mit periodischem Retry
     if (m_waitingForResend) {
         m_resendWaitCycles++;
-        // Nach ca. 15 Sekunden (150000 Zyklen à 100µs) aufgeben
+        
+        // Alle 3 Sekunden (30000 Zyklen à 100µs) RESEND_REQ wiederholen
+        if (m_resendWaitCycles % 30000 == 0) {
+            int retryNum = m_resendWaitCycles / 30000;
+            m_monitor.logMessage("[ARQ] Retry #" + std::to_string(retryNum) + " - Fordere fehlende Pakete erneut an...");
+            
+            // Sende erneut RESEND_REQ für alle fehlenden Pakete
+            for (uint8_t id = 1; id <= m_expectedTotalPackets && id > 0; id++) {
+                if (m_receivedChunks.find(id) == m_receivedChunks.end()) {
+                    std::string reqPayload;
+                    reqPayload += static_cast<char>(id);
+                    sendFrameRaw(Protocol::packMessage(reqPayload, TYPE_RESEND_REQ));
+                    m_monitor.logMessage("[ARQ] Fordere Paket #" + std::to_string(id) + " an...");
+                }
+            }
+        }
+        
+        // Nach ca. 15 Sekunden (150000 Zyklen à 100µs = 5 Retries) aufgeben
         if (m_resendWaitCycles > 150000) {
-            m_monitor.logMessage("[ARQ] TIMEOUT! Schreibe unvollständige Datei...");
+            m_monitor.logMessage("[ARQ] TIMEOUT nach 5 Retries! Schreibe unvollständige Datei...");
             finalizeFileWrite();
         }
     }
