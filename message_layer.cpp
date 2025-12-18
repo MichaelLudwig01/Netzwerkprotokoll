@@ -16,9 +16,13 @@ MessageLayer::MessageLayer(TransferLayer& transfer, Monitor& monitor)
 void MessageLayer::sendFrameRaw(const std::vector<uint8_t>& frame) {
     for (uint8_t byte : frame) {
         m_transfer.sendByte(byte);
-        // Kleine Pause für Signalstabilität
-        //std::this_thread::sleep_for(std::chrono::microseconds(600)); 
     }
+}
+
+// Berechnet die totale Paketanzahl basierend auf Dateigröße
+size_t MessageLayer::calculateTotalPackets(size_t fileSize) {
+    if (fileSize == 0) return 0;
+    return (fileSize + CHUNK_SIZE - 1) / CHUNK_SIZE; // Aufrunden
 }
 
 // --------------------------------------------------------------------------
@@ -52,26 +56,30 @@ void MessageLayer::sendFile(const std::string& filepath) {
     }
 
     std::string filenameOnly = filepath.substr(filepath.find_last_of("/\\") + 1);
+    size_t totalPackets = calculateTotalPackets(fileSize);
     
     // Header senden (Dateiname | Größe)
     std::string headerPayload = filenameOnly + "|" + std::to_string(fileSize);
-    m_monitor.logMessage("[FileTX] Start: " + filenameOnly + " Size: " + std::to_string(fileSize));
+    m_monitor.logMessage("[FileTX] Start: " + filenameOnly + " (" + std::to_string(fileSize) + " Bytes, ~" + std::to_string(totalPackets) + " Pakete)");
     
     m_lastSentPayload = headerPayload;
     m_lastSentType = TYPE_FILE_START;
     sendFrameRaw(Protocol::packMessage(headerPayload, TYPE_FILE_START));
     
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    // Kurze Pause nach Header (keine ARQ-Retries mehr, vereinfacht das Protokoll)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     char buffer[CHUNK_SIZE];
-    int packetCounter = 0; // <--- NEU: Lokaler Zähler für den Sender
+    size_t packetCounter = 0;
+    size_t bytesSent = 0;
 
     while (true) {
         file.read(buffer, CHUNK_SIZE);
         std::streamsize bytesRead = file.gcount();
         if (bytesRead <= 0) break; 
 
-        packetCounter++; // Paket zählen
+        packetCounter++;
+        bytesSent += bytesRead;
         std::string chunk(buffer, bytesRead);
         
         m_lastSentPayload = chunk;
@@ -79,30 +87,23 @@ void MessageLayer::sendFile(const std::string& filepath) {
         
         sendFrameRaw(Protocol::packMessage(chunk, TYPE_FILE_CHUNK));
         
-        // Log update (nur jedes 5. Paket, damit die Konsole nicht explodiert, oder bei jedem wenn du willst)
-        // \r sorgt dafür, dass die Zeile überschrieben wird (in manchen Terminals)
-        if (packetCounter % 1 == 0) { // Hier auf % 10 oder % 5 ändern, wenn es zu schnell scrollt
-            m_monitor.logMessage("[FileTX] Sende Paket Nr: " + std::to_string(packetCounter));
-        }
+        // Fortschrittsanzeige für jedes Paket
+        int percent = (fileSize > 0) ? (int)((bytesSent * 100) / fileSize) : 100;
+        m_monitor.logMessage("[FileTX] Paket " + std::to_string(packetCounter) + "/" + 
+                             std::to_string(totalPackets) + " | " + std::to_string(bytesSent) + "/" +
+                             std::to_string(fileSize) + " Bytes (" + std::to_string(percent) + "%)");
 
-        // --- Dein NAK-Fix (behalten wir bei!) ---
-        for(int i = 0; i < 5; i++) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10)); 
-            uint8_t incByte;
-            while (m_transfer.receiveByte(incByte)) {
-                if (incByte == CHAR_NAK) {
-                    m_monitor.logMessage("[FileTX] NAK bei Paket " + std::to_string(packetCounter) + "! Wiederhole...");
-                    sendFrameRaw(Protocol::packMessage(m_lastSentPayload, m_lastSentType));
-                    i = 0; 
-                }
-            }
-        }
+        // Kurze Pause zwischen Chunks für Stabilität
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 
+    // Ende-Paket senden
     m_lastSentPayload = "";
     m_lastSentType = TYPE_FILE_END;
     sendFrameRaw(Protocol::packMessage("", TYPE_FILE_END));
-    m_monitor.logMessage("[FileTX] Übertragung abgeschlossen. Total Pakete: " + std::to_string(packetCounter));
+    
+    m_monitor.logMessage("[FileTX] FERTIG! Gesendet: " + std::to_string(packetCounter) + " Pakete, " + 
+                         std::to_string(bytesSent) + " Bytes");
 }
 
 // --------------------------------------------------------------------------
@@ -119,10 +120,7 @@ bool MessageLayer::update(std::string& outMessage) {
                 m_rxBuffer.clear();
                 m_rxBuffer.push_back(receivedByte);
             }
-            else if (receivedByte == CHAR_NAK) {
-                auto frame = Protocol::packMessage(m_lastSentPayload, m_lastSentType);
-                sendFrameRaw(frame);
-            }
+            // NAK-Handling entfernt - vereinfacht Protokoll
             continue; 
         }
 
@@ -152,59 +150,86 @@ bool MessageLayer::update(std::string& outMessage) {
                                     std::string name = (sep != std::string::npos) ? p.substr(0, sep) : "unbekannt.bin";
                                     std::string sizeS = (sep != std::string::npos) ? p.substr(sep+1) : "0";
                                     
-                                    try { m_totalFileSize = std::stoull(sizeS); } catch(...) { m_totalFileSize=0; }
+                                    try { m_totalFileSize = std::stoull(sizeS); } catch(...) { m_totalFileSize = 0; }
                                     
                                     m_currentFileName = "AusgabeOrdner/" + name;
                                     
-                                    // Reset Stream
-                                    if (m_fileOutStream.is_open()) m_fileOutStream.close();
+                                    // Reset Stream - sicher schließen falls noch offen
+                                    if (m_fileOutStream.is_open()) {
+                                        m_fileOutStream.flush();
+                                        m_fileOutStream.close();
+                                    }
                                     m_fileOutStream.clear();
-                                    m_fileOutStream.open(m_currentFileName, std::ios::binary);
+                                    m_fileOutStream.open(m_currentFileName, std::ios::binary | std::ios::trunc);
+                                    
+                                    if (!m_fileOutStream.is_open()) {
+                                        m_monitor.logMessage("[FileRX] FEHLER: Kann Datei nicht öffnen: " + m_currentFileName);
+                                        m_receivingFileMode = false;
+                                        break;
+                                    }
                                     
                                     // Reset Counters
                                     m_receivingFileMode = true;
                                     m_currentBytesReceived = 0;
-                                    m_rxPacketCount = 0;    // <--- Reset Paket Zähler
+                                    m_rxPacketCount = 0;
                                     m_lastPercentLogged = -1;
-
-                                    m_monitor.logMessage("[FileRX] Start: " + name + " (Total: " + sizeS + " Bytes)");
+                                    
+                                    size_t expectedPackets = calculateTotalPackets(m_totalFileSize);
+                                    m_monitor.logMessage("[FileRX] Start: " + name + " (" + sizeS + " Bytes, ~" + 
+                                                        std::to_string(expectedPackets) + " Pakete erwartet)");
                                 }
                                 break;
 
                             case TYPE_FILE_CHUNK:
                                 if (m_receivingFileMode && m_fileOutStream.is_open()) {
-                                    m_fileOutStream.write(decoded.payload.c_str(), decoded.payload.size());
+                                    // Schreibe Daten direkt in die Datei
+                                    m_fileOutStream.write(decoded.payload.data(), decoded.payload.size());
                                     
+                                    // Flush alle 10 Pakete für Sicherheit
+                                    m_rxPacketCount++;
                                     m_currentBytesReceived += decoded.payload.size();
-                                    m_rxPacketCount++; // <--- Paket zählen
+                                    
+                                    if (m_rxPacketCount % 10 == 0) {
+                                        m_fileOutStream.flush();
+                                    }
 
-                                    // --- Fortschrittsanzeige ---
+                                    // Fortschrittsanzeige für jedes Paket
                                     int percent = 0;
                                     if (m_totalFileSize > 0) {
                                         percent = (int)((m_currentBytesReceived * 100) / m_totalFileSize);
                                     }
 
-                                    // Nur Loggen wenn sich % ändert (alle 10%) ODER jedes 5. Paket anzeigen
-                                    // Ich mache hier mal eine Anzeige pro Paket, damit du siehst, dass es läuft:
-                                    m_monitor.logMessage("[FileRX] Pkt " + std::to_string(m_rxPacketCount) + 
-                                                         " | " + std::to_string(m_currentBytesReceived) + " bytes (" + 
-                                                         std::to_string(percent) + "%)");
+                                    size_t expectedPackets = calculateTotalPackets(m_totalFileSize);
+                                    m_monitor.logMessage("[FileRX] Paket " + std::to_string(m_rxPacketCount) + "/" + 
+                                                        std::to_string(expectedPackets) + " | " + 
+                                                        std::to_string(m_currentBytesReceived) + "/" + 
+                                                        std::to_string(m_totalFileSize) + " Bytes (" + 
+                                                        std::to_string(percent) + "%)");
                                 }
                                 break;
 
                             case TYPE_FILE_END:
                                 if (m_receivingFileMode) {
-                                    m_fileOutStream.close();
+                                    // Wichtig: Flush und Close für vollständige Datei
+                                    if (m_fileOutStream.is_open()) {
+                                        m_fileOutStream.flush();
+                                        m_fileOutStream.close();
+                                    }
                                     m_receivingFileMode = false;
-                                    m_monitor.logMessage("[FileRX] FERTIG! Empfangen: " + std::to_string(m_rxPacketCount) + " Pakete.");
+                                    
+                                    m_monitor.logMessage("[FileRX] FERTIG! Empfangen: " + std::to_string(m_rxPacketCount) + 
+                                                        " Pakete, " + std::to_string(m_currentBytesReceived) + " Bytes");
+                                    m_monitor.logMessage("[FileRX] Gespeichert in: " + m_currentFileName);
                                 }
                                 break;
                          }
                     } else {
-                        m_transfer.sendByte(CHAR_NAK);
+                        // Fehler beim Dekodieren - Frame verwerfen, kein NAK senden
+                        m_monitor.logMessage("[RX] Checksummen-Fehler, Frame verworfen");
                     }
                 } else {
-                    m_transfer.sendByte(CHAR_NAK);
+                    // Kein ETX am Ende - Frame verwerfen
+                    m_monitor.logMessage("[RX] Ungültiges Frame-Ende, verworfen");
                 }
             }
         }

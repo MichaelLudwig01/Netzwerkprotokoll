@@ -34,6 +34,7 @@ private:
     uint8_t m_lastSentType;       
 
     void sendFrameRaw(const std::vector<uint8_t>& frame);
+    size_t calculateTotalPackets(size_t fileSize);
 
 public:
     MessageLayer(TransferLayer& transfer, Monitor& monitor);
