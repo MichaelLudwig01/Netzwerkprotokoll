@@ -23,6 +23,7 @@ private:
     std::atomic<bool> m_running;
 
     void inputLoop();
+    void processLine(const std::string& line);  // Verarbeitet eine einzelne Eingabezeile
 };
 
 #endif
