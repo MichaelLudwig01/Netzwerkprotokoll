@@ -66,9 +66,10 @@ private:
     std::atomic<bool> running;    // Flag zur Steuerung der workLoop
     Monitor& monitor;
 
-    std::queue<uint8_t> sendQueue; // Puffer für zu sendende 3-Bit-Pakete
-    std::queue<uint8_t> recvQueue; // Puffer für empfangene 3-Bit-Pakete
-    std::mutex queueMutex;         // Mutex zum Schutz beider Queues
+    std::queue<uint8_t> sendQueue;         // Normale Puffer für zu sendende 3-Bit-Pakete
+    std::queue<uint8_t> prioritySendQueue; // HIGH-PRIORITY Queue (wird zuerst abgearbeitet!)
+    std::queue<uint8_t> recvQueue;         // Puffer für empfangene 3-Bit-Pakete
+    std::mutex queueMutex;                 // Mutex zum Schutz aller Queues
 
     // --- Synchronisations-Zustand ---
     bool lastSendClockState = false; // Letzter Zustand unseres Takt-Pins
@@ -99,6 +100,7 @@ public:
 
     // Thread-Safe Schnittstelle für die Anwendung (TransferLayer)
     void send3Bit(uint8_t data);
+    void send3BitPriority(uint8_t data);  // HIGH-PRIORITY: Wird vor normalen Paketen gesendet!
     bool getReceived3Bit(uint8_t& data);
 
     void safeHardwareReset();

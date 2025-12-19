@@ -6,6 +6,7 @@
 #include <fstream>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <queue>
 #include <deque>
 #include "transfer_layer.h"
@@ -44,6 +45,7 @@ private:
     
     // Empfangene Daten
     std::map<uint8_t, std::string> m_receivedChunks; // Empfangene Chunks: ID -> Daten
+    std::set<uint8_t> m_requestedResends;            // Pakete für die bereits RESEND_REQ gesendet wurde
     size_t m_expectedTotalPackets = 0;               // Erwartete Gesamtanzahl Pakete
     size_t m_totalFileSize = 0;                      // Erwartete Dateigröße
     size_t m_currentBytesReceived = 0;               // Bisher empfangene Bytes
@@ -55,6 +57,7 @@ private:
     // Interne Methoden
     void queueFrame(const std::vector<uint8_t>& frame, bool highPriority, const std::string& desc);
     void sendFrameRaw(const std::vector<uint8_t>& frame);
+    void sendFrameRawPriority(const std::vector<uint8_t>& frame);  // HIGH PRIORITY Senden
     void processSendQueue();
     size_t calculateTotalPackets(size_t fileSize);
     void finalizeFileWrite();

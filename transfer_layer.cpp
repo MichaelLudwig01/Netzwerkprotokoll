@@ -13,6 +13,13 @@ void TransferLayer::sendByte(uint8_t inByte) {
     m_connection.send3Bit((inByte & 0x03));         // sende bits: .....*10 (* wird generell auf 0 gesetzt)
 }
 
+void TransferLayer::sendBytePriority(uint8_t inByte) {
+    // HIGH-PRIORITY: Nutzt die Priority-Queue im ConnectionHandler
+    m_connection.send3BitPriority((inByte >> 5) & 0x07);
+    m_connection.send3BitPriority((inByte >> 2) & 0x07);
+    m_connection.send3BitPriority((inByte & 0x03));
+}
+
 bool TransferLayer::receiveByte(uint8_t& outByte) {
     uint8_t inbox = 0;
 
