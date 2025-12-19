@@ -40,13 +40,16 @@ void MessageLayer::queueFrame(const std::vector<uint8_t>& frame, bool highPriori
 
 // Verarbeitet die Sende-Queue (wird in update() aufgerufen)
 void MessageLayer::processSendQueue() {
-    // Verzögerung zwischen Paketen
-    if (m_sendCycleDelay > 0) {
-        m_sendCycleDelay--;
+    if (m_sendQueue.empty()) {
         return;
     }
     
-    if (m_sendQueue.empty()) {
+    // Prüfe ob erstes Paket hochprioritär ist (RESEND) - dann KEIN Delay!
+    bool isHighPriority = m_sendQueue.front().highPriority;
+    
+    // Verzögerung nur für normale Pakete
+    if (!isHighPriority && m_sendCycleDelay > 0) {
+        m_sendCycleDelay--;
         return;
     }
     
@@ -60,8 +63,10 @@ void MessageLayer::processSendQueue() {
     // Logging in TX-Spalte
     m_monitor.logSendString(packet.description + " gesendet");
     
-    // Verzögerung setzen für nächstes Paket
-    m_sendCycleDelay = SEND_DELAY_CYCLES;
+    // Verzögerung nur für normale Pakete setzen
+    if (!packet.highPriority) {
+        m_sendCycleDelay = SEND_DELAY_CYCLES;
+    }
     
     // Status-Update wenn Queue größer
     if (m_sendQueue.size() > 0 && m_sendQueue.size() % 10 == 0) {
@@ -169,7 +174,9 @@ void MessageLayer::requestMissingPackets() {
         if (m_receivedChunks.find(id) == m_receivedChunks.end()) {
             std::string reqPayload;
             reqPayload += static_cast<char>(id);
+            // RESEND_REQ direkt senden (nicht queuen, hat höchste Priorität)
             sendFrameRaw(Protocol::packMessage(reqPayload, TYPE_RESEND_REQ));
+            m_monitor.logSendString("RESEND_REQ #" + std::to_string(id));
         }
     }
 }
@@ -365,18 +372,20 @@ bool MessageLayer::update(std::string& outMessage) {
                                 // Anforderung ein Paket erneut zu senden
                                 if (decoded.payload.size() >= 1) {
                                     uint8_t requestedId = static_cast<uint8_t>(decoded.payload[0]);
+                                    m_monitor.logRecvString("RESEND_REQ #" + std::to_string(requestedId) + " empfangen");
                                     
                                     // Haben wir dieses Paket noch?
                                     auto it = m_sentChunks.find(requestedId);
                                     if (it != m_sentChunks.end()) {
-                                        m_monitor.logRecvString("RESEND #" + std::to_string(requestedId) + " angefordert");
+                                        m_monitor.logMessage("[ARQ-TX] Sende Paket #" + std::to_string(requestedId) + " erneut...");
                                         std::string payload;
                                         payload += static_cast<char>(requestedId);
                                         payload += it->second;
                                         queueFrame(Protocol::packMessage(payload, TYPE_FILE_CHUNK), true, 
                                                    "RESEND #" + std::to_string(requestedId));
+                                    } else {
+                                        m_monitor.logMessage("[ARQ-TX] FEHLER: Paket #" + std::to_string(requestedId) + " nicht mehr vorhanden!");
                                     }
-                                    // Sonst still ignorieren (wir haben das Paket nicht mehr)
                                 }
                                 break;
                                 
