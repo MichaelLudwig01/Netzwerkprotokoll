@@ -10,7 +10,7 @@
 
 class InputHandler {
 public:
-    InputHandler(MessageLayer& msgLayer);
+    InputHandler(MessageLayer& msgLayer, Monitor& monitor);
     ~InputHandler();
 
     void start();
@@ -18,6 +18,7 @@ public:
 
 private:
     MessageLayer& m_msgLayer;
+    Monitor& m_monitor; 
     std::thread m_inputThread;
     std::atomic<bool> m_running;
 

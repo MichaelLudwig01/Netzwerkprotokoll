@@ -1,8 +1,8 @@
 // input_handler.cpp
 #include "input_handler.h"
 
-InputHandler::InputHandler(MessageLayer& msgLayer) 
-    : m_msgLayer(msgLayer), m_running(false) {}
+InputHandler::InputHandler(MessageLayer& msgLayer, Monitor& monitor) 
+    : m_msgLayer(msgLayer), m_monitor(monitor), m_running(false) {}
 
 InputHandler::~InputHandler() {
     stop();
@@ -38,18 +38,17 @@ void InputHandler::inputLoop() {
             
             // Existenz prüfen
             if (std::filesystem::exists(fullPath)) {
-                 std::cout << "[System] Starte Upload von: " << fullPath << std::endl;
+                 m_monitor.logMessage("Starte Upload von: " + fullPath);
                  m_msgLayer.sendFile(fullPath);
             } else {
-                 std::cout << "[Error] Datei nicht gefunden: " << fullPath << std::endl;
+                 m_monitor.logMessage("Upload fehlgeschlagen, Datei nicht gefunden: " + fullPath);
             }
         } 
         // 2. Check: Ist es eine normale Nachricht?
         else {
             // ANFORDERUNG: Maximale Länge prüfen (255 Bytes wegen Header-Limit)
             if (line.length() > 255) {
-                std::cout << "[Error] Nachricht zu lang (" << line.length() 
-                          << " Bytes). Max sind 255! Nicht gesendet." << std::endl;
+                m_monitor.logMessage("Nachricht zu lang (" + std::to_string(line.length()) + " Bytes). Max sind 255! Nicht gesendet.");
                 continue; // Springe zum nächsten Schleifendurchlauf, sende NICHTS.
             }
 

@@ -73,7 +73,7 @@ int main() {
     ConnectionHandler conn(cfg, drv, sysCfg, monitor);
     TransferLayer transfer(conn);
     MessageLayer messenger(transfer, monitor);
-    InputHandler inputHandler(messenger);
+    InputHandler inputHandler(messenger, monitor);
 
     globalConn = &conn;
     globalInput = &inputHandler; // Wichtig für SignalHandler!

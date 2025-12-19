@@ -1,3 +1,0 @@
-/home/mludwig1/Dokumente/labor/V7/build/CMakeFiles/B15F_Projekt.dir
-/home/mludwig1/Dokumente/labor/V7/build/CMakeFiles/edit_cache.dir
-/home/mludwig1/Dokumente/labor/V7/build/CMakeFiles/rebuild_cache.dir
