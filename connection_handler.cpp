@@ -133,11 +133,6 @@ void ConnectionHandler::send3Bit(uint8_t data) {
     sendQueue.push(data & 0x07);
 }
 
-void ConnectionHandler::send3BitPriority(uint8_t data) {
-    std::lock_guard<std::mutex> lock(queueMutex);
-    prioritySendQueue.push(data & 0x07);  // In Priority-Queue!
-}
-
 bool ConnectionHandler::getReceived3Bit(uint8_t& data) {
     std::lock_guard<std::mutex> lock(queueMutex);
     if (recvQueue.empty()) return false;
@@ -153,26 +148,19 @@ void ConnectionHandler::workLoop() {
 
     while (running) {
 
-        // 1. DATEN VORBEREITEN (Queue Logik - PRIORITY QUEUE ZUERST!)
+        // 1. DATEN VORBEREITEN (Queue Logik - bleibt gleich)
         if (!hasNewData) {
             if (sendingEscapeSequence) {
                 currentDataPackage = secondNibbleToSend;
                 sendingEscapeSequence = false;
             }
             else {
-                // Queue prüfen (mit queueMutex) - PRIORITY QUEUE HAT VORRANG!
+                // Queue prüfen (mit queueMutex)
                 bool queueHasData = false;
                 uint8_t rawVal = 0;
                 {
                     std::lock_guard<std::mutex> lock(queueMutex);
-                    // ZUERST Priority-Queue prüfen!
-                    if (!prioritySendQueue.empty()) {
-                        rawVal = prioritySendQueue.front();
-                        prioritySendQueue.pop();
-                        queueHasData = true;
-                    }
-                    // Dann normale Queue
-                    else if (!sendQueue.empty()) {
+                    if (!sendQueue.empty()) {
                         rawVal = sendQueue.front();
                         sendQueue.pop();
                         queueHasData = true;

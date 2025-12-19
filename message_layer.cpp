@@ -21,13 +21,6 @@ void MessageLayer::sendFrameRaw(const std::vector<uint8_t>& frame) {
     }
 }
 
-// Sendet ein Frame mit HIGH PRIORITY (überholt normale Pakete in der Queue!)
-void MessageLayer::sendFrameRawPriority(const std::vector<uint8_t>& frame) {
-    for (uint8_t byte : frame) {
-        m_transfer.sendBytePriority(byte);
-    }
-}
-
 // Fügt ein Frame zur Sende-Queue hinzu
 void MessageLayer::queueFrame(const std::vector<uint8_t>& frame, bool highPriority, const std::string& desc) {
     SendPacket packet;
@@ -175,20 +168,15 @@ void MessageLayer::sendFile(const std::string& filepath) {
 // EMPFANGEN
 // --------------------------------------------------------------------------
 
-// Fordert alle fehlenden Pakete an (nur die noch nicht angeforderten!)
+// Fordert alle fehlenden Pakete an
 void MessageLayer::requestMissingPackets() {
-    // KEIN clear() hier! Nur Pakete anfordern die noch nicht angefordert wurden
-    
     for (uint8_t id = 1; id <= m_expectedTotalPackets && id > 0; id++) {
-        if (m_receivedChunks.find(id) == m_receivedChunks.end() &&
-            m_requestedResends.find(id) == m_requestedResends.end()) {
-            // Paket fehlt UND wurde noch nicht angefordert
+        if (m_receivedChunks.find(id) == m_receivedChunks.end()) {
             std::string reqPayload;
             reqPayload += static_cast<char>(id);
-            // RESEND_REQ mit HIGH PRIORITY senden (überholt normale Pakete!)
-            sendFrameRawPriority(Protocol::packMessage(reqPayload, TYPE_RESEND_REQ));
-            m_monitor.logSendString("RESEND_REQ #" + std::to_string(id) + " [PRIO]");
-            m_requestedResends.insert(id);  // Merken
+            // RESEND_REQ direkt senden (nicht queuen, hat höchste Priorität)
+            sendFrameRaw(Protocol::packMessage(reqPayload, TYPE_RESEND_REQ));
+            m_monitor.logSendString("RESEND_REQ #" + std::to_string(id));
         }
     }
 }
@@ -305,7 +293,6 @@ bool MessageLayer::update(std::string& outMessage) {
                                     m_gotFileEnd = false;  // Noch kein FILE_END empfangen
                                     m_currentBytesReceived = 0;
                                     m_receivedChunks.clear();
-                                    m_requestedResends.clear();  // Reset: Noch keine Pakete angefordert
                                     m_expectedTotalPackets = calculateTotalPackets(m_totalFileSize);
                                     m_resendWaitCycles = 0;
                                     m_noPacketCycles = 0;
@@ -346,27 +333,6 @@ bool MessageLayer::update(std::string& outMessage) {
                                                             std::to_string(m_totalFileSize) + " Bytes (" + 
                                                             std::to_string(percent) + "%)");
                                         
-                                        // Paket empfangen -> aus Anforderungsliste entfernen
-                                        m_requestedResends.erase(packetId);
-                                        
-                                        // FRÜHE LÜCKEN-ERKENNUNG: Wenn wir Paket N bekommen aber 1..N-1 fehlen
-                                        // -> NUR EINMAL RESEND_REQ für fehlende Pakete senden!
-                                        if (packetId > 1 && m_receivingFileMode && !m_waitingForResend) {
-                                            for (uint8_t checkId = 1; checkId < packetId; checkId++) {
-                                                // Nur anfordern wenn: nicht empfangen UND noch nicht angefordert
-                                                if (m_receivedChunks.find(checkId) == m_receivedChunks.end() &&
-                                                    m_requestedResends.find(checkId) == m_requestedResends.end()) {
-                                                    // Lücke gefunden! Mit HIGH PRIORITY anfordern!
-                                                    m_monitor.logMessage("[ARQ] Lücke erkannt: Paket #" + std::to_string(checkId) + " fehlt!");
-                                                    std::string reqPayload;
-                                                    reqPayload += static_cast<char>(checkId);
-                                                    sendFrameRawPriority(Protocol::packMessage(reqPayload, TYPE_RESEND_REQ));
-                                                    m_monitor.logSendString("RESEND_REQ #" + std::to_string(checkId) + " [PRIO]");
-                                                    m_requestedResends.insert(checkId);  // Merken!
-                                                }
-                                            }
-                                        }
-                                        
                                         // Wenn wir im Warte-Modus sind und jetzt alle Pakete haben -> Finalisieren!
                                         if (m_waitingForResend && m_receivedChunks.size() >= m_expectedTotalPackets) {
                                             finalizeFileWrite();
@@ -380,27 +346,25 @@ bool MessageLayer::update(std::string& outMessage) {
                             case TYPE_FILE_END:
                                 if (m_receivingFileMode || m_waitingForResend) {
                                     m_gotFileEnd = true;  // Merken dass wir FILE_END haben
+                                    m_monitor.logMessage("[FileRX] FILE_END empfangen. Prüfe Vollständigkeit...");
                                     
                                     // Prüfe auf fehlende Pakete
                                     if (m_receivedChunks.size() >= m_expectedTotalPackets) {
                                         // Alles komplett! Sofort schreiben.
-                                        m_monitor.logMessage("[FileRX] FILE_END empfangen. Alle Pakete da!");
                                         finalizeFileWrite();
-                                    } else if (!m_waitingForResend) {
-                                        // Pakete fehlen und wir sind noch NICHT im Warte-Modus
-                                        // -> Nur EINMAL RESEND_REQ senden!
+                                    } else {
+                                        // Pakete fehlen! In Warte-Modus gehen.
                                         size_t missing = m_expectedTotalPackets - m_receivedChunks.size();
-                                        m_monitor.logMessage("[FileRX] FILE_END empfangen. " + std::to_string(missing) + " Pakete fehlen.");
+                                        m_monitor.logMessage("[FileRX] " + std::to_string(missing) + " Pakete fehlen. Fordere an...");
                                         
-                                        // In Warte-Modus wechseln BEVOR wir senden
+                                        // Sende Anforderungen für fehlende Pakete
+                                        requestMissingPackets();
+                                        
+                                        // In Warte-Modus wechseln
                                         m_waitingForResend = true;
                                         m_receivingFileMode = false;
                                         m_resendWaitCycles = 0;
-                                        
-                                        // Jetzt einmal RESEND_REQ senden
-                                        requestMissingPackets();
                                     }
-                                    // Wenn schon im Warte-Modus: Ignorieren (Duplikat FILE_END)
                                 }
                                 break;
                                 
@@ -413,13 +377,12 @@ bool MessageLayer::update(std::string& outMessage) {
                                     // Haben wir dieses Paket noch?
                                     auto it = m_sentChunks.find(requestedId);
                                     if (it != m_sentChunks.end()) {
-                                        m_monitor.logMessage("[ARQ-TX] Sende Paket #" + std::to_string(requestedId) + " mit PRIORITY!");
+                                        m_monitor.logMessage("[ARQ-TX] Sende Paket #" + std::to_string(requestedId) + " erneut...");
                                         std::string payload;
                                         payload += static_cast<char>(requestedId);
                                         payload += it->second;
-                                        // DIREKT mit HIGH PRIORITY senden (nicht über Queue!)
-                                        sendFrameRawPriority(Protocol::packMessage(payload, TYPE_FILE_CHUNK));
-                                        m_monitor.logSendString("RESEND #" + std::to_string(requestedId) + " [PRIO]");
+                                        queueFrame(Protocol::packMessage(payload, TYPE_FILE_CHUNK), true, 
+                                                   "RESEND #" + std::to_string(requestedId));
                                     } else {
                                         m_monitor.logMessage("[ARQ-TX] FEHLER: Paket #" + std::to_string(requestedId) + " nicht mehr vorhanden!");
                                     }
@@ -452,11 +415,9 @@ bool MessageLayer::update(std::string& outMessage) {
     if (m_waitingForResend) {
         m_resendWaitCycles++;
         
-        // Alle 5 Sekunden (50000 Zyklen à 100µs) RESEND_REQ wiederholen
-        if (m_resendWaitCycles >= 500000) {  // Längere Wartezeit zwischen Wiederholungen!
-            m_resendWaitCycles = 0;  // Zähler zurücksetzen!
-            
-            // Zähle fehlende Pakete
+        // Alle 3 Sekunden (30000 Zyklen à 100µs) RESEND_REQ wiederholen
+        if (m_resendWaitCycles % 30000 == 0) {
+            // Zähle und fordere fehlende Pakete an
             size_t missingCount = 0;
             for (uint8_t id = 1; id <= m_expectedTotalPackets && id > 0; id++) {
                 if (m_receivedChunks.find(id) == m_receivedChunks.end()) {
@@ -465,9 +426,7 @@ bool MessageLayer::update(std::string& outMessage) {
             }
             
             if (missingCount > 0) {
-                m_monitor.logMessage("[ARQ] Wiederhole: " + std::to_string(missingCount) + " Pakete fehlen noch...");
-                // Reset der Anforderungsliste für erneute Anforderung nach langer Wartezeit
-                m_requestedResends.clear();
+                m_monitor.logMessage("[ARQ] Fordere " + std::to_string(missingCount) + " fehlende Pakete an...");
                 requestMissingPackets();
             }
             // Kein Timeout - wir warten einfach bis alle da sind!

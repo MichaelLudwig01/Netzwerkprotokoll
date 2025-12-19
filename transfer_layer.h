@@ -18,7 +18,6 @@ public:
   explicit TransferLayer(ConnectionHandler& handler);   // auch Alias von ConnectionHandler, aber diesmal Parameter
 
   void sendByte(uint8_t inByte);                        //
-  void sendBytePriority(uint8_t inByte);                // HIGH-PRIORITY: Wird vor normalen Bytes gesendet!
   bool receiveByte(uint8_t& outByte);                   // true wenn vollständig erhalten
 };
 
