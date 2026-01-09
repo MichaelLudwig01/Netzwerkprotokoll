@@ -47,6 +47,7 @@ void MessageLayer::resetTxState(const std::string& reason) {
     m_fileEndSent = false;
     m_fileEndAcked = false;
     m_nextPacketToSend = 1;
+    m_fileTxTimingValid = false;
 }
 
 void MessageLayer::maybeSendNextTx() {
@@ -105,6 +106,12 @@ void MessageLayer::handleAck(uint8_t ackType, uint8_t ackId) {
 
     if (m_pendingTx.type == TYPE_FILE_END) {
         m_fileEndAcked = true;
+        if (m_fileTxTimingValid) {
+            auto durMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - m_fileTxStart).count();
+            m_monitor.logMessage("[FileTX] Dauer: " + std::to_string(durMs) + " ms");
+            m_fileTxTimingValid = false;
+        }
     }
 }
 
@@ -183,6 +190,8 @@ void MessageLayer::sendFile(const std::string& filepath) {
     m_nextPacketToSend = 1;
     m_fileEndSent = false;
     m_fileEndAcked = false;
+    m_fileTxStart = std::chrono::steady_clock::now();
+    m_fileTxTimingValid = true;
 
     m_monitor.logMessage("[FileTX] Lade " + filenameOnly + " (" + std::to_string(fileSize) + " Bytes)...");
 
@@ -263,6 +272,13 @@ void MessageLayer::finalizeFileWrite() {
     }
     m_monitor.logMessage("[FileRX] Gespeichert in: " + m_currentFileName);
 
+    if (m_fileRxTimingValid) {
+        auto durMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - m_fileRxStart).count();
+        m_monitor.logMessage("[FileRX] Dauer: " + std::to_string(durMs) + " ms");
+        m_fileRxTimingValid = false;
+    }
+
     m_receivedChunks.clear();
 }
 
@@ -334,6 +350,8 @@ bool MessageLayer::update(std::string& outMessage) {
                                     m_expectedTotalPackets = calculateTotalPackets(m_totalFileSize);
                                     m_resendWaitCycles = 0;
                                     m_noPacketCycles = 0;
+                                    m_fileRxStart = std::chrono::steady_clock::now();
+                                    m_fileRxTimingValid = true;
 
                                     m_monitor.logMessage("[FileRX] Start: " + name + " (" + sizeS + " Bytes, ~" +
                                                         std::to_string(m_expectedTotalPackets) + " Pakete erwartet)");

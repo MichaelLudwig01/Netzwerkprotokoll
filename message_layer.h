@@ -6,6 +6,7 @@
 #include <fstream>
 #include <filesystem>
 #include <map>
+#include <chrono>
 #include "monitor.h"
 #include "transfer_layer.h"
 
@@ -36,6 +37,8 @@ class MessageLayer {
         bool m_sendingFile = false;                      // Läuft gerade ein Datei-TX?
         bool m_fileEndSent = false;                      // FILE_END bereits gesendet?
         bool m_fileEndAcked = false;                     // FILE_END bestätigt?
+        std::chrono::steady_clock::time_point m_fileTxStart{}; // Startzeit TX
+        bool m_fileTxTimingValid = false;                // Timing aktiv?
 
         // --- EMPFANGS-STATUS ---
         std::vector<uint8_t> m_rxBuffer;
@@ -54,6 +57,8 @@ class MessageLayer {
         size_t m_expectedTotalPackets = 0;               // Erwartete Gesamtanzahl Pakete
         size_t m_totalFileSize = 0;                      // Erwartete Dateigröße
         size_t m_currentBytesReceived = 0;               // Bisher empfangene Bytes
+        std::chrono::steady_clock::time_point m_fileRxStart{}; // Startzeit RX
+        bool m_fileRxTimingValid = false;                // Timing aktiv?
 
         // Timeout-Zähler
         int m_noPacketCycles = 0;                        // Zyklen ohne neue Pakete
