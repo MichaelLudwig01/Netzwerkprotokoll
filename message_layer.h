@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <map>
 #include <chrono>
+#include <sstream>
 #include "monitor.h"
 #include "transfer_layer.h"
 
@@ -39,6 +40,8 @@ class MessageLayer {
         bool m_fileEndAcked = false;                     // FILE_END bestätigt?
         std::chrono::steady_clock::time_point m_fileTxStart{}; // Startzeit TX
         bool m_fileTxTimingValid = false;                // Timing aktiv?
+        std::string m_currentTxFilename;                 // Name der sendenden Datei
+        size_t m_currentTxSize = 0;                      // Größe der sendenden Datei
 
         // --- EMPFANGS-STATUS ---
         std::vector<uint8_t> m_rxBuffer;
@@ -74,6 +77,7 @@ class MessageLayer {
         void sendAckFrame(uint8_t type, uint8_t id = 0, bool withId = false);
         void sendNakFrame(uint8_t type, uint8_t id = 0, bool withId = false);
         void resetTxState(const std::string& reason);    // Bricht aktuellen TX ab
+        std::string formatDurationMs(long long ms) const; // Hilfsfunktion Dauerformat
 
         size_t calculateTotalPackets(size_t fileSize);
         void finalizeFileWrite();

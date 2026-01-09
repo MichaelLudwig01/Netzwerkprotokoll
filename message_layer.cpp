@@ -4,9 +4,30 @@
 #include <iostream>
 #include <algorithm>
 #include <filesystem>
+#include <sstream>
 
 // Konfiguration
 const size_t CHUNK_SIZE = 200; 
+
+std::string MessageLayer::formatDurationMs(long long ms) const {
+    if (ms < 1000) {
+        return std::to_string(ms) + " ms";
+    }
+    double seconds = ms / 1000.0;
+    if (seconds < 60.0) {
+        std::ostringstream oss;
+        oss.setf(std::ios::fixed);
+        oss.precision(seconds < 10 ? 2 : 1);
+        oss << seconds << " s";
+        return oss.str();
+    }
+    long long totalSec = ms / 1000;
+    long long minutes = totalSec / 60;
+    long long remSec = totalSec % 60;
+    std::ostringstream oss;
+    oss << minutes << ":" << (remSec < 10 ? "0" : "") << remSec << " min";
+    return oss.str();
+}
 
 MessageLayer::MessageLayer(TransferLayer& transfer, Monitor& monitor)
     : m_transfer(transfer), m_monitor(monitor) {
@@ -48,6 +69,8 @@ void MessageLayer::resetTxState(const std::string& reason) {
     m_fileEndAcked = false;
     m_nextPacketToSend = 1;
     m_fileTxTimingValid = false;
+    m_currentTxFilename.clear();
+    m_currentTxSize = 0;
 }
 
 void MessageLayer::maybeSendNextTx() {
@@ -109,7 +132,8 @@ void MessageLayer::handleAck(uint8_t ackType, uint8_t ackId) {
         if (m_fileTxTimingValid) {
             auto durMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - m_fileTxStart).count();
-            m_monitor.logMessage("[FileTX] Dauer: " + std::to_string(durMs) + " ms");
+            m_monitor.logMessage("\033[32m[FileTX] ✅ " + m_currentTxFilename + " | " +
+                                 std::to_string(m_currentTxSize) + " Bytes | " + formatDurationMs(durMs) + "\033[0m");
             m_fileTxTimingValid = false;
         }
     }
@@ -192,6 +216,8 @@ void MessageLayer::sendFile(const std::string& filepath) {
     m_fileEndAcked = false;
     m_fileTxStart = std::chrono::steady_clock::now();
     m_fileTxTimingValid = true;
+    m_currentTxFilename = filenameOnly;
+    m_currentTxSize = fileSize;
 
     m_monitor.logMessage("[FileTX] Lade " + filenameOnly + " (" + std::to_string(fileSize) + " Bytes)...");
 
@@ -275,7 +301,8 @@ void MessageLayer::finalizeFileWrite() {
     if (m_fileRxTimingValid) {
         auto durMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - m_fileRxStart).count();
-        m_monitor.logMessage("[FileRX] Dauer: " + std::to_string(durMs) + " ms");
+        m_monitor.logMessage("\033[32m[FileRX] ✅ " + m_currentFileName + " | " +
+                             std::to_string(totalWritten) + " Bytes | " + formatDurationMs(durMs) + "\033[0m");
         m_fileRxTimingValid = false;
     }
 
