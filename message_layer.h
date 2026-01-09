@@ -6,66 +6,80 @@
 #include <fstream>
 #include <filesystem>
 #include <map>
-#include <queue>
-#include <deque>
-#include "transfer_layer.h"
 #include "monitor.h"
-
-// Struktur für Pakete in der Sende-Queue
-struct SendPacket {
-    std::vector<uint8_t> frame;    // Das fertige Frame (mit Header, Checksumme etc.)
-    bool highPriority;              // true = Resend-Paket (wird bevorzugt)
-    std::string description;        // Für Logging (z.B. "Paket #3" oder "FILE_END")
-};
+#include "transfer_layer.h"
 
 class MessageLayer {
-private:
-    TransferLayer& m_transfer;
-    Monitor& m_monitor;
+    private:
+        TransferLayer& m_transfer;
+        Monitor& m_monitor;
 
-    // --- SENDE-QUEUE ---
-    std::deque<SendPacket> m_sendQueue;              // Queue für zu sendende Pakete
-    int m_sendCycleDelay = 0;                        // Verzögerung zwischen Paketen (Zyklen)
-    
-    // --- SENDE-STATUS ---
-    std::map<uint8_t, std::string> m_sentChunks;     // Gespeicherte Chunks für Resend: ID -> Daten
-    uint8_t m_sentTotalPackets = 0;                  // Anzahl gesendeter Pakete
-    
-    // --- EMPFANGS-STATUS ---
-    std::vector<uint8_t> m_rxBuffer;
-    bool m_isReceivingFrame = false;
-    
-    // Datei-Empfang
-    std::ofstream m_fileOutStream;
-    bool m_receivingFileMode = false;                // Empfangen wir gerade eine Datei?
-    bool m_waitingForResend = false;                 // Warten wir auf fehlende Pakete?
-    bool m_gotFileEnd = false;                       // Haben wir FILE_END schon empfangen?
-    std::string m_currentFileName;
-    
-    // Empfangene Daten
-    std::map<uint8_t, std::string> m_receivedChunks; // Empfangene Chunks: ID -> Daten
-    size_t m_expectedTotalPackets = 0;               // Erwartete Gesamtanzahl Pakete
-    size_t m_totalFileSize = 0;                      // Erwartete Dateigröße
-    size_t m_currentBytesReceived = 0;               // Bisher empfangene Bytes
-    
-    // Timeout-Zähler
-    int m_noPacketCycles = 0;                        // Zyklen ohne neue Pakete
-    int m_resendWaitCycles = 0;                      // Zyklen im Warte-Modus
-    
-    // Interne Methoden
-    void queueFrame(const std::vector<uint8_t>& frame, bool highPriority, const std::string& desc);
-    void sendFrameRaw(const std::vector<uint8_t>& frame);
-    void processSendQueue();
-    size_t calculateTotalPackets(size_t fileSize);
-    void finalizeFileWrite();
-    void requestMissingPackets();                    // Fordert alle fehlenden Pakete an
+        // --- STOP-AND-WAIT TX-STATE ---
+        struct PendingTx {
+            std::vector<uint8_t> frame;   // Fertiges Frame
+            std::string desc;             // Für Logging
+            uint8_t type = 0;             // Protokoll-Typ (z. B. TYPE_FILE_CHUNK)
+            uint8_t packetId = 0;         // Paket-ID für File-Chunks
+            bool valid = false;
+        };
 
-public:
-    MessageLayer(TransferLayer& transfer, Monitor& monitor);
+        PendingTx m_pendingTx;            // Aktuell gesendetes Frame, auf ACK wartend
+        bool m_waitingForAck = false;     // Stop-and-Wait: true -> nichts Neues senden
+        int m_ackWaitCycles = 0;          // Zyklen seit letztem Send
+        static constexpr int ACK_TIMEOUT_CYCLES = 30000; // ~3 s bei 100 µs update()
+        int m_retryCount = 0;             // Anzahl Wiederholungen für aktuelles Frame
 
-    void sendMessage(const std::string& msg);
-    void sendFile(const std::string& filepath);
-    bool update(std::string& outMessage);
-};
+        // --- FILE-TX STATUS ---
+        std::map<uint8_t, std::string> m_sentChunks;     // Gespeicherte Chunks für Resend: ID -> Daten
+        uint8_t m_sentTotalPackets = 0;                  // Anzahl gesendeter Pakete
+        uint8_t m_nextPacketToSend = 1;                  // Stop-and-Wait Zeiger
+        bool m_sendingFile = false;                      // Läuft gerade ein Datei-TX?
+        bool m_fileEndSent = false;                      // FILE_END bereits gesendet?
+        bool m_fileEndAcked = false;                     // FILE_END bestätigt?
+
+        // --- EMPFANGS-STATUS ---
+        std::vector<uint8_t> m_rxBuffer;
+        bool m_isReceivingFrame = false;
+
+        // Datei-Empfang
+        std::ofstream m_fileOutStream;
+        bool m_receivingFileMode = false;                // Empfangen wir gerade eine Datei?
+        bool m_waitingForResend = false;                 // Warten wir auf fehlende Pakete?
+        bool m_gotFileEnd = false;                       // Haben wir FILE_END schon empfangen?
+        bool m_fileEndPendingAck = false;                // Haben wir dem Sender FILE_END schon bestätigt?
+        std::string m_currentFileName;
+
+        // Empfangene Daten
+        std::map<uint8_t, std::string> m_receivedChunks; // Empfangene Chunks: ID -> Daten
+        size_t m_expectedTotalPackets = 0;               // Erwartete Gesamtanzahl Pakete
+        size_t m_totalFileSize = 0;                      // Erwartete Dateigröße
+        size_t m_currentBytesReceived = 0;               // Bisher empfangene Bytes
+
+        // Timeout-Zähler
+        int m_noPacketCycles = 0;                        // Zyklen ohne neue Pakete
+        int m_resendWaitCycles = 0;                      // Zyklen im Warte-Modus
+
+        // Interne Methoden
+        void sendFrameRaw(const std::vector<uint8_t>& frame);
+        void startPendingTx(const PendingTx& tx);        // Sendet und aktiviert ACK-Warte-Status
+        void resendPendingTx();                          // Wiederholung bei Timeout / NAK / RESEND_REQ
+        void maybeSendNextTx();                          // Stop-and-Wait Scheduler
+        void handleAck(uint8_t ackType, uint8_t ackId);  // Eingehendes ACK auswerten
+        void handleNak(uint8_t nakType, uint8_t nakId);  // Eingehendes NAK auswerten
+        void sendAckFrame(uint8_t type, uint8_t id = 0, bool withId = false);
+        void sendNakFrame(uint8_t type, uint8_t id = 0, bool withId = false);
+        void resetTxState(const std::string& reason);    // Bricht aktuellen TX ab
+
+        size_t calculateTotalPackets(size_t fileSize);
+        void finalizeFileWrite();
+        void requestMissingPackets();                    // Fordert alle fehlenden Pakete an
+
+    public:
+        MessageLayer(TransferLayer& transfer, Monitor& monitor);
+
+        void sendMessage(const std::string& msg);
+        void sendFile(const std::string& filepath);
+        bool update(std::string& outMessage);
+    };
 
 #endif
