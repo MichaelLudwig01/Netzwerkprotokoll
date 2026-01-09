@@ -446,12 +446,29 @@ bool MessageLayer::update(std::string& outMessage) {
                                 break;
                         }
                     } else {
-                        m_monitor.logMessage("[RX] Checksummen-Fehler! Paket verworfen.");
+                        uint8_t msgType = m_rxBuffer.size() > 2 ? m_rxBuffer[2] : 0;
+                        uint8_t packetId = 0;
+                        bool withId = false;
+                        // Wenn es wie ein FILE_CHUNK aussieht, die vermeintliche ID aus dem Payload nehmen
+                        if (msgType == TYPE_FILE_CHUNK && m_rxBuffer.size() > 5) {
+                            packetId = m_rxBuffer[5];
+                            withId = true;
+                        }
+                        m_monitor.logMessage("[RX] Checksummen-Fehler! Paket verworfen. Sende NAK...");
+                        sendNakFrame(msgType, packetId, withId);
                         m_rxBuffer.clear();
                         m_isReceivingFrame = false;
                     }
                 } else {
-                    m_monitor.logMessage("[RX] Frame-Fehler! Paket verworfen.");
+                    uint8_t msgType = m_rxBuffer.size() > 2 ? m_rxBuffer[2] : 0;
+                    uint8_t packetId = 0;
+                    bool withId = false;
+                    if (msgType == TYPE_FILE_CHUNK && m_rxBuffer.size() > 5) {
+                        packetId = m_rxBuffer[5];
+                        withId = true;
+                    }
+                    m_monitor.logMessage("[RX] Frame-Fehler! Paket verworfen. Sende NAK...");
+                    sendNakFrame(msgType, packetId, withId);
                     m_rxBuffer.clear();
                     m_isReceivingFrame = false;
                 }
