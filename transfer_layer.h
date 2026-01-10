@@ -19,6 +19,9 @@ public:
 
   void sendByte(uint8_t inByte);                        //
   bool receiveByte(uint8_t& outByte);                   // true wenn vollständig erhalten
+
+  // Reset des Byte-Zusammensetzers nach Link-Abbruch
+  void resetRxState();
 };
 
 #endif //TRANSFER_LAYER_H

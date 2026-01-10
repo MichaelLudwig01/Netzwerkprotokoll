@@ -73,6 +73,10 @@ int main() {
     ConnectionHandler conn(cfg, drv, sysCfg, monitor);
     TransferLayer transfer(conn);
     MessageLayer messenger(transfer, monitor);
+    conn.setLinkResetCallback([&transfer, &messenger](){
+        transfer.resetRxState();
+        messenger.onLinkReset();
+    });
     InputHandler inputHandler(messenger, monitor);
 
     globalConn = &conn;

@@ -263,6 +263,24 @@ void ConnectionHandler::workLoop() {
         }
         else {
             monitor.logMessage("\n[Error]: Verbindung verloren! Starte Recovery...");
+
+            {
+                std::lock_guard<std::mutex> lock(queueMutex);
+                std::queue<uint8_t> emptySend;
+                std::queue<uint8_t> emptyRecv;
+                sendQueue.swap(emptySend);
+                recvQueue.swap(emptyRecv);
+            }
+
+            // Parser-Zustände zurücksetzen, damit nach dem Handshake sauber gestartet wird
+            sendingEscapeSequence = false;
+            receivingEscapeSequence = false;
+            hasNewData = false;
+
+            if (linkResetCallback) {
+                linkResetCallback(); // Oberes Protokoll über Link-Reset informieren (darf neue Frames enqueuen)
+            }
+
             // Mutex wird in connect() nicht benötigt, da workLoop dann eh wartet/stoppt, 
             // aber um sicher zu gehen, könntest du connect() auch schützen, 
             // ist aber hier meist nicht nötig, da Single-Threaded Logic im Fehlerfall.

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <queue>
 #include <atomic>
+#include <functional>
 #include "monitor.h"
 
 /**
@@ -66,6 +67,8 @@ private:
     std::atomic<bool> running;    // Flag zur Steuerung der workLoop
     Monitor& monitor;
 
+    std::function<void()> linkResetCallback; // Wird aufgerufen, wenn der Link neu aufgebaut wird
+
     std::queue<uint8_t> sendQueue; // Puffer für zu sendende 3-Bit-Pakete
     std::queue<uint8_t> recvQueue; // Puffer für empfangene 3-Bit-Pakete
     std::mutex queueMutex;         // Mutex zum Schutz beider Queues
@@ -100,6 +103,8 @@ public:
     // Thread-Safe Schnittstelle für die Anwendung (TransferLayer)
     void send3Bit(uint8_t data);
     bool getReceived3Bit(uint8_t& data);
+
+    void setLinkResetCallback(std::function<void()> cb) { linkResetCallback = cb; }
 
     void safeHardwareReset();
 };

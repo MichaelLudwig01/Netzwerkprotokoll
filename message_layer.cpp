@@ -33,6 +33,10 @@ MessageLayer::MessageLayer(TransferLayer& transfer, Monitor& monitor)
     : m_transfer(transfer), m_monitor(monitor) {
 }
 
+void MessageLayer::onLinkReset() {
+    m_linkResetPending.store(true);
+}
+
 void MessageLayer::sendFrameRaw(const std::vector<uint8_t>& frame) {
     for (uint8_t byte : frame) {
         m_transfer.sendByte(byte);
@@ -297,19 +301,44 @@ void MessageLayer::finalizeFileWrite() {
                             std::to_string(totalWritten) + " Bytes");
     }
     m_monitor.logMessage("[FileRX] Gespeichert in: " + m_currentFileName);
+    m_monitor.logMessage("[FileRX] Dauer: " + formatDurationMs(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - m_fileRxStart).count()));
 
     if (m_fileRxTimingValid) {
         auto durMs = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - m_fileRxStart).count();
-        m_monitor.logMessage("\033[32m[FileRX] ✅ " + m_currentFileName + " | " +
+        m_monitor.logMessage("\033[0m\033[32m[FileRX] ✅ " + m_currentFileName + " | " +
                              std::to_string(totalWritten) + " Bytes | " + formatDurationMs(durMs) + "\033[0m");
         m_fileRxTimingValid = false;
     }
+
+    m_monitor.logMessage("\033[0m[FileRX] ====================");
 
     m_receivedChunks.clear();
 }
 
 bool MessageLayer::update(std::string& outMessage) {
+    if (m_linkResetPending.exchange(false)) {
+        m_monitor.logMessage("[ARQ] Link-Reset erkannt – Zustände werden bereinigt");
+        m_isReceivingFrame = false;
+        m_rxBuffer.clear();
+        m_noPacketCycles = 0;
+        m_resendWaitCycles = 0;
+
+        // Falls wir auf ein ACK warten, sende das letzte Frame erneut
+        if (m_pendingTx.valid) {
+            m_ackWaitCycles = 0;
+            resendPendingTx();
+            m_waitingForAck = true;
+        }
+
+        // Falls wir auf fehlende Pakete warten und FILE_END schon kennen, Anfrage erneut schicken
+        if (m_waitingForResend && m_gotFileEnd) {
+            requestMissingPackets();
+        }
+    }
+
     uint8_t receivedByte;
 
     while (m_transfer.receiveByte(receivedByte)) {

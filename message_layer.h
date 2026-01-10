@@ -8,6 +8,7 @@
 #include <map>
 #include <chrono>
 #include <sstream>
+#include <atomic>
 #include "monitor.h"
 #include "transfer_layer.h"
 
@@ -68,6 +69,9 @@ class MessageLayer {
         int m_noPacketCycles = 0;                        // Zyklen ohne neue Pakete
         int m_resendWaitCycles = 0;                      // Zyklen im Warte-Modus
 
+        // Link-Reset Signalisierung (aus ConnectionHandler-Thread)
+        std::atomic<bool> m_linkResetPending{false};
+
         // Interne Methoden
         void sendFrameRaw(const std::vector<uint8_t>& frame);
         void startPendingTx(const PendingTx& tx);        // Sendet und aktiviert ACK-Warte-Status
@@ -86,6 +90,9 @@ class MessageLayer {
 
     public:
         MessageLayer(TransferLayer& transfer, Monitor& monitor);
+
+        // Wird vom ConnectionHandler aufgerufen, wenn der Link neu aufgebaut wird
+        void onLinkReset();
 
         void sendMessage(const std::string& msg);
         void sendFile(const std::string& filepath);

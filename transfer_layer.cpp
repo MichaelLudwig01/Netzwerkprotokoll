@@ -41,3 +41,8 @@ bool TransferLayer::receiveByte(uint8_t& outByte) {
     // Wenn wir hier ankommen, war die Queue leer, bevor ein Byte fertig wurde.
     return false;
 }
+
+void TransferLayer::resetRxState() {
+    m_currentByteConstruct = 0;
+    m_nibbleCounter = 0;
+}
