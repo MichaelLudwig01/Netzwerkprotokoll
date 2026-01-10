@@ -49,6 +49,9 @@ void signalHandler(int signum) {
 }
 
 int main() {
+    
+    system("clear");
+
     signal(SIGINT, signalHandler);
 
     // Wir stellen sicher, dass die Ordner existieren, bevor irgendwas passiert

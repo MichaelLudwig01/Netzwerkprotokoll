@@ -1,0 +1,162 @@
+[B15F] Verwende Adapter: /dev/ttyUSB0
+[B15F] Stelle Verbindung mit Adapter her... OK
+[B15F] Teste Verbindung... OK
+[B15F] AVR Firmware Version: Jan  5 2026 um 19:10:10 Uhr (boardinfo.h)
+----------------------------------------------------------------------------------------------------------------------------------
+|  SENDEN (TX)              |  EMPFANGEN (RX)           |  INFO / LOG                                                            |
+----------------------------------------------------------------------------------------------------------------------------------
+|                           |                           | [Info] Pins initialisiert.                                             |
+|                           |                           | === FULL DUPLEX SYSTEM START ===                                       |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als CLIENT. Sende Antwort...                           |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Info] Verbunden.                                                      |
+|                           |                           | [Thread] Worker gestartet..                                            |
+|                           |                           | [Input] Pipe erkannt - lese Pipe-Eingaben...                           |
+|                           |                           | Starte Upload von: InputOrdner/test                                    |
+|                           |                           | [FileTX] Lade test (1840 Bytes)...                                     |
+| FILE_START gesendet       |                           |                                                                        |
+|                           |                           | [Input] Pipe beendet - wechsle zu interaktiver Eingabe...              |
+|                           |                           | [Input] Bereit für Tastatureingaben. Tippe 'upload <datei>' oder e... |
+|                           |                           | [FileRX] Start: 1krandom.bin (1024 Bytes, ~6 Pakete erwartet)          |
+| ACK 32                    |                           |                                                                        |
+|                           | ACK 32                    |                                                                        |
+|                           |                           | [ARQ] ACK für FILE_START erhalten                                     |
+| Paket #1 gesendet         |                           |                                                                        |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole Paket #1 (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 0/6)                                |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 0/6)                                |
+|                           | Paket #1 empfangen        |                                                                        |
+|                           |                           | [FileRX] 1/6 | 200/1024 Bytes (19%)                                    |
+| ACK 33 #1                 |                           |                                                                        |
+|                           | ACK 33 #1                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #1 erhalten                                       |
+| Paket #2 gesendet         |                           |                                                                        |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole Paket #2 (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 1/6)                                |
+|                           | Paket #2 empfangen        |                                                                        |
+|                           |                           | [FileRX] 2/6 | 400/1024 Bytes (39%)                                    |
+| ACK 33 #2                 |                           |                                                                        |
+|                           | ACK 33 #2                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #2 erhalten                                       |
+| Paket #3 gesendet         |                           |                                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 2/6)                                |
+|                           | Paket #3 empfangen        |                                                                        |
+|                           |                           | [FileRX] 3/6 | 600/1024 Bytes (58%)                                    |
+| ACK 33 #3                 |                           |                                                                        |
+|                           | ACK 33 #3                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #3 erhalten                                       |
+| Paket #4 gesendet         |                           |                                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 3/6)                                |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 3/6)                                |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole Paket #4 (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 3/6)                                |
+|                           | Paket #4 empfangen        |                                                                        |
+|                           |                           | [FileRX] 4/6 | 800/1024 Bytes (78%)                                    |
+| ACK 33 #4                 |                           |                                                                        |
+|                           | ACK 33 #4                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #4 erhalten                                       |
+| Paket #5 gesendet         |                           |                                                                        |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole Paket #5 (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 4/6)                                |
+|                           | Paket #5 empfangen        |                                                                        |
+|                           |                           | [FileRX] 5/6 | 1000/1024 Bytes (97%)                                   |
+| ACK 33 #5                 |                           |                                                                        |
+|                           | ACK 33 #5                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #5 erhalten                                       |
+| Paket #6 gesendet         |                           |                                                                        |
+|                           | Paket #6 empfangen        |                                                                        |
+|                           |                           | [FileRX] 6/6 | 1024/1024 Bytes (100%)                                  |
+| ACK 33 #6                 |                           |                                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 6/6)                                |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole Paket #6 (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [ARQ-RX] Paket #6 (Duplikat, ignoriert)                                |
+| ACK 33 #6                 |                           |                                                                        |
+|                           |                           | [FileRX] Warte auf Pakete... (Habe 6/6)                                |
+|                           | ACK 33 #6                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #6 erhalten                                       |
+| Paket #7 gesendet         |                           |                                                                        |
+|                           |                           | [FileRX] FILE_END empfangen. Prüfe Vollständigkeit...                |
+|                           |                           | [FileRX] === SCHREIBE DATEI ===                                        |
+|                           |                           | [FileRX] 6/6 Pakete vorhanden                                          |
+|                           |                           | [FileRX] FERTIG! Alle 6 Pakete empfangen, 1024 Bytes                   |
+|                           |                           | [FileRX] Gespeichert in: AusgabeOrdner/1krandom.bin                    |
+|                           |                           | [FileRX] Dauer: 4:15 min                                               |
+|                           |                           | [0m[32m[FileRX] ✅ AusgabeOrdner/1krandom.bin | 1024 Bytes | 4:1... |
+|                           |                           | [0m[FileRX] ====================                                      |
+| ACK 34                    |                           |                                                                        |
+|                           | ACK 33 #7                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #7 erhalten                                       |
+| Paket #8 gesendet         |                           |                                                                        |
+|                           | ACK 33 #8                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #8 erhalten                                       |
+| Paket #9 gesendet         |                           |                                                                        |
+|                           | ACK 33 #9                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #9 erhalten                                       |
+| Paket #10 gesendet        |                           |                                                                        |
+|                           | ACK 33 #10                |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #10 erhalten                                      |
+| FILE_END gesendet         |                           |                                                                        |
+|                           | ACK 34                    |                                                                        |
+|                           |                           | [ARQ] ACK für FILE_END erhalten                                       |
+|                           |                           | [32m[FileTX] ✅ test | 1840 Bytes | 5:26 min[0m                     |
+|                           |                           | [FileTX] Abschluss bestätigt.                                         |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole FILE_END (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |

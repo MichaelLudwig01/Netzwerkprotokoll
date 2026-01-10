@@ -73,6 +73,9 @@ bool ConnectionHandler::connect() {
 
         bool isClient = determineRoleByTimeout();
 
+        // Rolle ans Monitoring übergeben (für Log-Dateiwahl)
+        monitor.setRole(isClient);
+
         if (isClient) {
             monitor.logMessage("[Sync]: Erkannt als CLIENT. Sende Antwort..."); // <--- Monitor nutzen!
             setActive();
