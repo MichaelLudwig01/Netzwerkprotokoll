@@ -28,7 +28,8 @@ class MessageLayer {
         PendingTx m_pendingTx;            // Aktuell gesendetes Frame, auf ACK wartend
         bool m_waitingForAck = false;     // Stop-and-Wait: true -> nichts Neues senden
         int m_ackWaitCycles = 0;          // Zyklen seit letztem Send
-        static constexpr int ACK_TIMEOUT_CYCLES = 30000; // ~3 s bei 100 µs update()
+        static constexpr int ACK_TIMEOUT_CYCLES = 600000; // ~60 s bei 100 µs update() (langsamere Hardware)
+        static constexpr int ACK_MAX_RETRIES = 5;         // Danach wird der TX abgebrochen
         int m_retryCount = 0;             // Anzahl Wiederholungen für aktuelles Frame
 
         // --- FILE-TX STATUS ---

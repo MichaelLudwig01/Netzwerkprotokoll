@@ -551,6 +551,21 @@ bool MessageLayer::update(std::string& outMessage) {
         }
     }
 
+    // 2.1) ACK-Timeout überwachen und ggf. erneut senden oder abbrechen
+    if (m_waitingForAck) {
+        m_ackWaitCycles++;
+        if (m_ackWaitCycles >= ACK_TIMEOUT_CYCLES) {
+            if (m_retryCount >= ACK_MAX_RETRIES) {
+                resetTxState("ACK Timeout nach " + std::to_string(ACK_MAX_RETRIES) + " Wiederholungen");
+            } else {
+                m_monitor.logMessage("[ARQ] ACK Timeout - sende erneut (" +
+                                     std::to_string(m_retryCount + 1) + "/" +
+                                     std::to_string(ACK_MAX_RETRIES) + ")");
+                resendPendingTx();
+            }
+        }
+    }
+
     // 3) Falls kein ACK aussteht: nächsten Frame schicken
     maybeSendNextTx();
 
