@@ -552,6 +552,33 @@ Ein Wert, der aus den Daten berechnet wird, um Übertragungsfehler zu erkennen.
 
 * *Algorithmus:* XOR‑Verknüpfung aller Bytes. Wenn die berechnete Summe beim Empfänger nicht mit dem Wert im `CSUM`‑Headerfeld übereinstimmt, ist das Paket "korrupt".
 
+### Clock (Takt) / Handshake-Strobe
+
+Bezeichnet im Kontext dieses Projekts kein zeitbasiertes Signal (feste Frequenz), sondern ein *ereignisbasiertes Steuersignal* für den asynchronen Datenaustausch (Lock-Step-Verfahren).
+
+* Funktion: Ein Flankenwechsel (Low → High oder High → Low) signalisiert dem Partner: "Gültige Daten liegen an den Pins 0-2 an."
+
+* Besonderheit (Wait-State): Der Sender toggelt die Clock und pausiert dann sofort (Busy Wait). Er läuft erst weiter, wenn der Empfänger durch Togglen seiner eigenen Clock-Leitung den Erhalt der Daten bestätigt hat. Dies macht einen Datenüberlauf (Buffer Overflow) auf Hardware-Ebene unmöglich.
+
+* asynchrone Lock-Step-Prinzip:
+
+```mermaid
+sequenceDiagram
+    participant Sender
+    participant Empfaenger
+    
+    Note over Sender: 1. Legt Daten an (Pins 0-2)
+    Sender->>Empfaenger: 2. Toggelt Clock (Signalisiert: "Hier, nimm!")
+    
+    rect rgb(240, 240, 240)
+        Note over Sender: WARTEZUSTAND (Busy Wait)<br/>Sender blockiert, bis Antwort kommt
+    end
+    
+    Note over Empfaenger: Erkennt Clock-Flanke<br/>Liest Daten ein
+    Empfaenger->>Sender: 3. Toggelt eigene Clock (Signalisiert: "Habe gelesen!")
+    
+    Note over Sender: Erkennt Bestätigung<br/>Macht weiter mit nächstem Nibble
+```
 ---
 
 ## 4. Steuerzeichen (ASCII Control Chars)
