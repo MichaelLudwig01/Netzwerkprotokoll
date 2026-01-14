@@ -1,2 +1,5 @@
-./OUT/
-AusgabeOrdner/*
+OUT/
+AusgabeOrdner/
+InputOrdner/
+Logs/
+Speedtest/

@@ -5,6 +5,11 @@
 #include <algorithm>
 #include <filesystem>
 #include <sstream>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <system_error>
+#include <unistd.h>
 
 // Konfiguration
 const size_t CHUNK_SIZE = 200; 
@@ -132,6 +137,9 @@ void MessageLayer::handleAck(uint8_t ackType, uint8_t ackId) {
     m_monitor.logMessage("[ARQ] ACK für " + m_pendingTx.desc + " erhalten");
 
     if (m_pendingTx.type == TYPE_FILE_END) {
+        if (!m_currentTxFilename.empty()) {
+            printFilePreview(m_currentTxFilename, m_currentTxSize, "Sent file");
+        }
         m_fileEndAcked = true;
         if (m_fileTxTimingValid) {
             auto durMs = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -174,6 +182,75 @@ size_t MessageLayer::calculateTotalPackets(size_t fileSize) {
     return (fileSize + CHUNK_SIZE - 1) / CHUNK_SIZE; // Aufrunden
 }
 
+bool MessageLayer::isBinaryData(const std::vector<char>& data) const {
+    if (data.empty()) return false;
+    size_t nonPrintable = 0;
+    for (unsigned char c : data) {
+        if (c == 0) return true;
+        if (c == '\n' || c == '\r' || c == '\t') continue;
+        if (c < 0x20 || c > 0x7E) nonPrintable++;
+    }
+    double ratio = static_cast<double>(nonPrintable) / static_cast<double>(data.size());
+    return ratio > 0.05;
+}
+
+void MessageLayer::printFilePreview(const std::string& filepath, size_t totalSize, const std::string& label) {
+    const size_t previewLimit = 65536; // 64 KiB
+    std::vector<char> buf;
+
+    std::error_code ec;
+    if (totalSize == 0) {
+        auto sizeRaw = std::filesystem::file_size(filepath, ec);
+        if (!ec) {
+            if (sizeRaw > static_cast<uintmax_t>(std::numeric_limits<size_t>::max())) {
+                totalSize = std::numeric_limits<size_t>::max();
+            } else {
+                totalSize = static_cast<size_t>(sizeRaw);
+            }
+        }
+    }
+
+    size_t toRead = previewLimit;
+    if (totalSize > 0) toRead = std::min(previewLimit, totalSize);
+    buf.resize(toRead);
+
+    std::ifstream in(filepath, std::ios::binary);
+    if (in.is_open()) {
+        in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+        std::streamsize got = in.gcount();
+        buf.resize(static_cast<size_t>(got));
+    } else {
+        buf.clear();
+    }
+
+    bool binary = isBinaryData(buf);
+
+    std::cout << "[Preview] " << label << " (" << totalSize << " Bytes)";
+    if (buf.size() < totalSize) {
+        std::cout << " - zeige " << buf.size() << " Bytes";
+    }
+    std::cout << std::endl;
+
+    if (!binary) {
+        std::cout.write(buf.data(), static_cast<std::streamsize>(buf.size()));
+        if (buf.size() < totalSize) {
+            std::cout << "\n[Preview] ... gekuerzt ...";
+        }
+        std::cout << std::endl;
+    } else {
+        for (size_t i = 0; i < buf.size(); ++i) {
+            if (i % 16 == 0) std::cout << "\n";
+            std::cout << std::hex << std::setw(2) << std::setfill('0')
+                      << static_cast<unsigned int>(static_cast<unsigned char>(buf[i])) << ' ';
+        }
+        std::cout << std::dec;
+        if (buf.size() < totalSize) {
+            std::cout << "\n[Preview] ... gekuerzt ...";
+        }
+        std::cout << std::endl;
+    }
+}
+
 // --------------------------------------------------------------------------
 // SENDEN
 // --------------------------------------------------------------------------
@@ -181,6 +258,20 @@ void MessageLayer::sendMessage(const std::string& msg) {
     if (msg.length() > 255) {
         m_monitor.logMessage("[Error] Nachricht zu lang (>255).");
         return;
+
+        // Inhalt auf stdout ausgeben (z. B. fuer Shell-Redirection: ./main > datei)
+        std::ifstream out(m_currentFileName, std::ios::binary);
+        if (out.is_open()) {
+            std::vector<char> buffer(8192);
+            while (out) {
+                out.read(buffer.data(), buffer.size());
+                std::streamsize got = out.gcount();
+                if (got > 0) {
+                    std::cout.write(buffer.data(), got);
+                }
+            }
+            std::cout.flush();
+        }
     }
     if (m_waitingForAck || m_sendingFile || m_receivingFileMode || m_waitingForResend) {
         m_monitor.logMessage("[TX] Busy. Warte auf ACK...");

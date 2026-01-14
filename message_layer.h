@@ -82,6 +82,9 @@ class MessageLayer {
         void sendAckFrame(uint8_t type, uint8_t id = 0, bool withId = false);
         void sendNakFrame(uint8_t type, uint8_t id = 0, bool withId = false);
         void resetTxState(const std::string& reason);    // Bricht aktuellen TX ab
+
+        bool isBinaryData(const std::vector<char>& data) const;
+        void printFilePreview(const std::string& filepath, size_t totalSize, const std::string& label);
         std::string formatDurationMs(long long ms) const; // Hilfsfunktion Dauerformat
 
         size_t calculateTotalPackets(size_t fileSize);

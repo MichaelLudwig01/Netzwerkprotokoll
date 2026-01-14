@@ -3,6 +3,7 @@
 #include <thread>
 #include <atomic>
 #include <b15f/b15f.h>
+#include <optional>
 
 #include "connection_handler.h"
 #include "monitor.h"
@@ -48,11 +49,23 @@ void signalHandler(int signum) {
     exit(signum);
 }
 
-int main() {
+int main(int argc, char* argv[]) {
     
     system("clear");
 
     signal(SIGINT, signalHandler);
+
+    std::optional<std::string> stdinUploadName;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if ((arg == "--stdin-file" || arg == "--pipe-file") && i + 1 < argc) {
+            stdinUploadName = argv[++i];
+        } else {
+            std::cerr << "Unbekannter Parameter: " << arg << "\n";
+            std::cerr << "Verwendung: --stdin-file <dateiname>" << std::endl;
+            return 1;
+        }
+    }
 
     // Wir stellen sicher, dass die Ordner existieren, bevor irgendwas passiert
     if (!fs::exists("InputOrdner")) {
@@ -72,6 +85,9 @@ int main() {
 
     Monitor monitor;
     monitor.printHeader();
+    if (stdinUploadName) {
+        monitor.logMessage("[Config] Pipe-Upload mit Dateiname: " + *stdinUploadName);
+    }
     
     ConnectionHandler conn(cfg, drv, sysCfg, monitor);
     TransferLayer transfer(conn);
@@ -80,7 +96,7 @@ int main() {
         transfer.resetRxState();
         messenger.onLinkReset();
     });
-    InputHandler inputHandler(messenger, monitor);
+    InputHandler inputHandler(messenger, monitor, stdinUploadName);
 
     globalConn = &conn;
     globalInput = &inputHandler; // Wichtig für SignalHandler!
