@@ -1,0 +1,40 @@
+[H[2J[3J----------------------------------------------------------------------------------------------------------------------------------
+|  SENDEN (TX)              |  EMPFANGEN (RX)           |  INFO / LOG                                                            |
+----------------------------------------------------------------------------------------------------------------------------------
+|                           |                           | [Info] Pins initialisiert.                                             |
+|                           |                           | === FULL DUPLEX SYSTEM START ===                                       |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als CLIENT. Sende Antwort...                           |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Info] Verbunden.                                                      |
+|                           |                           | [Thread] Worker gestartet..                                            |
+|                           |                           | [Input] Pipe erkannt - lese Pipe-Eingaben...                           |
+|                           |                           | [Input] Pipe-Upload gespeichert: InputOrdner/stdin.bin (500 Bytes)     |
+|                           |                           | [FileTX] Lade stdin.bin (500 Bytes)...                                 |
+| FILE_START gesendet       |                           |                                                                        |
+|                           |                           | [Input] Pipe beendet.                                                  |
+|                           |  << Hallo Welt Was geh... |                                                                        |
+| ACK 16                    |                           |                                                                        |
+|                           | ACK 32                    |                                                                        |
+|                           |                           | [ARQ] ACK für FILE_START erhalten                                     |
+| Paket #1 gesendet         |                           |                                                                        |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [ARQ] Link-Reset erkannt – Zustände werden bereinigt                |
+|                           |                           | [ARQ] Wiederhole Paket #1 (Versuch 1)                                  |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |
+|                           |                           | [Sync]: Erkannt als SERVER. Warte auf Partner...                       |
+|                           |                           | [Sync]: Partner verbunden!                                             |
+|                           |                           | [Sync]: HANDSHAKE COMPLETE.                                            |
+|                           |                           | [Recovery]: OK.                                                        |
+|                           |  << Hallo Welt Was geh... |                                                                        |
+| ACK 16                    |                           |                                                                        |
+|                           | ACK 33 #1                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #1 erhalten                                       |
+| Paket #2 gesendet         |                           |                                                                        |
+|                           | ACK 33 #2                 |                                                                        |
+|                           |                           | [ARQ] ACK für Paket #2 erhalten                                       |
+| Paket #3 gesendet         |                           |                                                                        |
+|                           |                           | [ARQ] ACK Timeout - sende erneut (1/5)                                 |
+|                           |                           | [ARQ] Wiederhole Paket #3 (Versuch 1)                                  |
+|                           |                           | [Error]: Verbindung verloren! Starte Recovery...                       |
+|                           |                           | [Sync] Warte auf Verbindungen (Timeout: 5s)...                         |

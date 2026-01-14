@@ -89,13 +89,23 @@ upload bild.jpg
 
 ## 3. Automatisierung (Pipes)
 
-Für Skripte oder Abnahme-Tests kann der Input direkt übergeben werden:
+stdin wird automatisch erkannt. Der Input-Thread verarbeitet entweder Textzeilen oder Binärdaten:
 
-```bash
-echo "upload testdatei.bin" | ./main
-```
+- **Text-Pipe** (Zeilen werden wie Tastatureingaben behandelt):
 
-Das Programm sendet die Datei und bleibt danach im Empfangsmodus.
+  ```bash
+  echo "upload testdatei.bin" | ./main
+  ```
+
+- **Binär-Pipe** (Inhalt wird gespeichert und versendet):
+
+  ```bash
+  cat InputOrdner/test.bin | ./main --stdin-file test.bin
+  ```
+
+  Ohne `--stdin-file` wird als Dateiname `stdin.bin` verwendet.
+
+Hinweis: Nach dem Ende der Pipe beendet sich nur der Input-Thread; das Programm läuft weiter und empfängt noch.
 
 ---
 
