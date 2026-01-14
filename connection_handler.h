@@ -32,13 +32,13 @@ struct SystemConfig {
      * @brief Die Pause zwischen zwei Sende/Empfangs-Zyklen in Millisekunden.
      * Dient nur zu Debug-Zwecken. Sollte für maximale Geschwindigkeit auf 0 gesetzt werden.
      */
-    int workLoopCyclePauseMs = 50; // Standard: 500 ms // Mehr für's Testen
+    int workLoopCyclePauseMs = 50;
 
     /**
      * @brief Maximale Zeit in Sekunden, die auf ein Taktsignal gewartet wird,
      * um die Master/Slave-Rolle zu bestimmen.
      */
-    int handshakeTimeoutSec = 5; // NEU: Standard 5 Sekunden
+    int handshakeTimeoutSec = 5;
 };
 
 /**
@@ -59,10 +59,8 @@ private:
     B15F& drv;
     const SystemConfig sysConfig;
 
-    // --- 2. HIER DEN MUTEX EINFÜGEN ---
     std::mutex hwMutex;
 
-    // --- Threading und Queues ---
     std::thread workerThread;
     std::atomic<bool> running;    // Flag zur Steuerung der workLoop
     Monitor& monitor;
@@ -73,18 +71,14 @@ private:
     std::queue<uint8_t> recvQueue; // Puffer für empfangene 3-Bit-Pakete
     std::mutex queueMutex;         // Mutex zum Schutz beider Queues
 
-    // --- Synchronisations-Zustand ---
     bool lastSendClockState = false; // Letzter Zustand unseres Takt-Pins
     bool lastRecvClockState = false; // Letzter Zustand des Partner-Takt-Pins
 
-    // --- Protokoll-Zustand (Sender) ---
     bool sendingEscapeSequence = false; // Sind wir im 2. Takt einer Escape-Sequenz?
     uint8_t secondNibbleToSend = 0;    // Was im 2. Takt gesendet werden muss
 
-    // --- Protokoll-Zustand (Empfänger) ---
     bool receivingEscapeSequence = false; // Haben wir im letzten Takt eine 7 gesehen?
 
-    // --- Interne Methoden ---
     uint8_t makeMask(const std::vector<int>& pins);
     void setActive(); // Setzt Clock-Pin auf HIGH (wird nur im Handshake verwendet)
     bool determineRoleByTimeout(); // Master/Slave Aushandlung

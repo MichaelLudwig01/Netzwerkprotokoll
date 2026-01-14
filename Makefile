@@ -8,7 +8,6 @@ COMPILER_PATH = g++
 CFLAGS   = -std=c++17 -O3 -Wall -Wextra
 LDFLAGS  = -lb15fdrv
 
-# --- NEU: Verzeichnis für Output ---
 OUT_DIR = OUT
 
 # Liste der Objekt-Dateien (ohne Pfad)

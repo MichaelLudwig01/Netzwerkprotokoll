@@ -1,7 +1,6 @@
-// input_handler.cpp
 #include "input_handler.h"
-#include <unistd.h>  // für isatty(), STDIN_FILENO
-#include <cstdio>    // für freopen()
+#include <unistd.h>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -29,22 +28,17 @@ void InputHandler::start() {
 
 void InputHandler::stop() {
     m_running = false;
-    // Hinweis: std::getline blockiert leider. 
-    // In echten POSIX-Apps würde man 'select' nutzen oder pthread killen.
-    // Für dieses Projekt reicht oft: Enter drücken beim Beenden oder CTRL+C (handled by main).
     if (m_inputThread.joinable()) m_inputThread.detach(); 
 }
 
 void InputHandler::processLine(const std::string& line) {
-    // Leere Zeilen ignorieren
     if (line.empty()) return;
 
     // 1. Check: Ist es ein Datei-Upload Befehl?
     if (line.rfind("upload ", 0) == 0) {
-        std::string filename = line.substr(7); // "upload " abschneiden
+        std::string filename = line.substr(7);
         std::string fullPath = "InputOrdner/" + filename;
         
-        // Existenz prüfen
         if (std::filesystem::exists(fullPath)) {
              m_monitor.logMessage("Starte Upload von: " + fullPath);
 
@@ -80,22 +74,18 @@ void InputHandler::processLine(const std::string& line) {
              m_monitor.logMessage("Upload fehlgeschlagen, Datei nicht gefunden: " + fullPath);
         }
     } 
-    // 2. Check: Ist es eine normale Nachricht?
     else {
-        // ANFORDERUNG: Maximale Länge prüfen (255 Bytes wegen Header-Limit)
         if (line.length() > 255) {
             m_monitor.logMessage("Nachricht zu lang (" + std::to_string(line.length()) + " Bytes). Max sind 255! Nicht gesendet.");
             return;
         }
 
-        // Alles okay -> Senden
         m_msgLayer.sendMessage(line);
     }
 }
 
 bool InputHandler::isBinaryData(const std::vector<char>& data) const {
     if (data.empty()) return false;
-    // Heuristik: Null-Byte oder mehr als 5% nicht druckbare Zeichen -> binary
     size_t nonPrintable = 0;
     for (unsigned char c : data) {
         if (c == 0) return true;
@@ -134,13 +124,11 @@ void InputHandler::handlePipedBinaryUpload(const std::vector<char>& data, const 
 void InputHandler::inputLoop() {
     std::string line;
     
-    // Prüfen, ob stdin eine Pipe ist (nicht interaktiv)
     bool wasPiped = !isatty(STDIN_FILENO);
     
     if (wasPiped) {
         m_monitor.logMessage("[Input] Pipe erkannt - lese Pipe-Eingaben...");
 
-        // Gesamten Pipe-Inhalt lesen
         std::vector<char> data((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
 
         if (data.empty()) {
@@ -153,7 +141,6 @@ void InputHandler::inputLoop() {
             const std::string targetName = m_pipeUploadFilename.value_or("stdin.bin");
             handlePipedBinaryUpload(data, targetName);
         } else {
-            // Als Textzeilen senden
             std::string text(data.begin(), data.end());
             std::istringstream iss(text);
             while (m_running && std::getline(iss, line)) {
@@ -165,15 +152,10 @@ void InputHandler::inputLoop() {
         return; // non-interaktiv nach Pipe
     }
     
-    // Interaktive Eingabe (entweder direkt oder nach Pipe)
     m_monitor.logMessage("[Input] Bereit für Tastatureingaben. Tippe 'upload <datei>' oder eine Nachricht.");
     
     while (m_running && std::getline(std::cin, line)) {
         processLine(line);
     }
     
-    // WICHTIG FÜR PIPES:
-    // Wenn wir hier ankommen, hat die Pipe "EOF" gesendet (Ende der Eingabe).
-    // Der Thread beendet sich jetzt leise.
-    // Das Hauptprogramm (main.cpp) läuft aber weiter und kann noch Empfangen!
 }

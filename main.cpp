@@ -9,7 +9,7 @@
 #include "monitor.h"
 #include "transfer_layer.h"
 #include "message_layer.h"
-#include "input_handler.h" // NEU
+#include "input_handler.h"
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -42,8 +42,8 @@ void deleteAusgabeOrdnerFiles() {
 void signalHandler(int signum) {
     keepRunning = false;
     if (globalConn) {
-        globalConn->stop();              // Thread stoppen
-        globalConn->safeHardwareReset(); // Sicher resetten (statt B15F::getInstance()...)
+        globalConn->stop();
+        globalConn->safeHardwareReset();
     }
     deleteAusgabeOrdnerFiles();
     exit(signum);
@@ -67,7 +67,6 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    // Wir stellen sicher, dass die Ordner existieren, bevor irgendwas passiert
     if (!fs::exists("InputOrdner")) {
         fs::create_directory("InputOrdner");
         cout << "[System] 'InputOrdner' erstellt. Bitte Dateien hier ablegen." << endl;
@@ -81,7 +80,7 @@ int main(int argc, char* argv[]) {
     B15F& drv = B15F::getInstance();
     PinConfig cfg;
     SystemConfig sysCfg;
-    sysCfg.workLoopCyclePauseMs = 0; // Maximale Geschwindigkeit!
+    sysCfg.workLoopCyclePauseMs = 0;
 
     Monitor monitor;
     monitor.printHeader();
@@ -99,18 +98,17 @@ int main(int argc, char* argv[]) {
     InputHandler inputHandler(messenger, monitor, stdinUploadName);
 
     globalConn = &conn;
-    globalInput = &inputHandler; // Wichtig für SignalHandler!
+    globalInput = &inputHandler;
 
     monitor.logMessage("=== FULL DUPLEX SYSTEM START ===");
 
     if (conn.connect()) {
         monitor.logMessage("[Info] Verbunden.");
         
-        // Stabilisierung: Kurz warten, damit Leitungen ruhig sind
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
         
-        conn.start();          // Netzwerk-Thread an
-        inputHandler.start();  // Jetzt Input lesen (auch Pipes!)
+        conn.start();
+        inputHandler.start();
         
     } else {
         return -1;
@@ -120,7 +118,6 @@ int main(int argc, char* argv[]) {
     while(keepRunning) {
         string incomingMsg;
         if (messenger.update(incomingMsg)) {
-             // Optional: Akustisches Signal oder Antwort
         }
         std::this_thread::sleep_for(std::chrono::microseconds(100));
     }

@@ -31,19 +31,15 @@ public:
     Monitor() = default;
     ~Monitor();
 
-    // Rolle setzen (Client/Server) -> wählt Log-Datei
     void setRole(bool isClient);
 
-    // Öffentliche Methoden
     void printHeader();
     void logSend(uint8_t val);
     void logRecv(uint8_t val);
 
-    // Protokolliert ganze Strings (Nachrichten oder Fehler) in Spalte 3
-    void logSendString(const std::string& msg); // NEU
-    void logRecvString(const std::string& msg); // NEU
+    void logSendString(const std::string& msg);
+    void logRecvString(const std::string& msg);
 
-    // NEU: Für freie Textausgaben in der 3. Spalte
     void logMessage(const std::string& msg);
 };
 

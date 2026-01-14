@@ -41,7 +41,6 @@ bool ConnectionHandler::determineRoleByTimeout() {
         // Hinweis: Im Grounding-Fall ist alles 0, dieser Check schlägt also nicht an.
         // Falls er doch anschlägt, ist das Kabel falsch gesteckt.
         monitor.logMessage("\n[Sync-Warnung]: Leitung ist SOFORT High. Enter fuer Reset...");
-        // cin.get(); // <--- VORSICHT: Das blockiert im Thread! Besser auskommentieren für Auto-Recovery.
     }
 
     auto start = std::chrono::steady_clock::now();
@@ -67,20 +66,15 @@ bool ConnectionHandler::connect() {
     while (true) {
         drv.setRegister(&PORTA, 0x00);
 
-        // Wir nutzen hier monitor.logMessage statt cout,
-        // damit es auch während einer Recovery sauber aussieht.
-        // (Beim allerersten Start sieht das dann aus wie eine Tabellenzeile, das ist OK).
-
         bool isClient = determineRoleByTimeout();
 
-        // Rolle ans Monitoring übergeben (für Log-Dateiwahl)
         monitor.setRole(isClient);
 
         if (isClient) {
-            monitor.logMessage("[Sync]: Erkannt als CLIENT. Sende Antwort..."); // <--- Monitor nutzen!
+            monitor.logMessage("[Sync]: Erkannt als CLIENT. Sende Antwort...");
             setActive();
         } else {
-            monitor.logMessage("[Sync]: Erkannt als SERVER. Warte auf Partner..."); // <--- Monitor nutzen!
+            monitor.logMessage("[Sync]: Erkannt als SERVER. Warte auf Partner...");
             setActive();
 
             auto waitStart = std::chrono::steady_clock::now();
@@ -88,14 +82,14 @@ bool ConnectionHandler::connect() {
             while(true) {
                 uint8_t input = drv.getRegister(&PINA);
                 if ((input >> config.EmpfangsTaktPin) & 1) {
-                    monitor.logMessage("[Sync]: Partner verbunden!"); // <--- Monitor nutzen!
+                    monitor.logMessage("[Sync]: Partner verbunden!");
                     partnerFound = true;
                     break;
                 }
 
                 auto now = std::chrono::steady_clock::now();
                 if (std::chrono::duration_cast<std::chrono::seconds>(now - waitStart).count() > 10) {
-                    monitor.logMessage("[Sync]: Timeout. Neustart..."); // <--- Monitor nutzen!
+                    monitor.logMessage("[Sync]: Timeout. Neustart...");
                     break;
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -107,14 +101,13 @@ bool ConnectionHandler::connect() {
         lastRecvClockState = (input >> config.EmpfangsTaktPin) & 1;
         lastSendClockState = true;
 
-        monitor.logMessage("[Sync]: HANDSHAKE COMPLETE."); // <--- Monitor nutzen!
+        monitor.logMessage("[Sync]: HANDSHAKE COMPLETE.");
 
         std::this_thread::sleep_for(std::chrono::milliseconds(500));
         return true;
     }
 }
 
-// ... start(), stop(), send3Bit(), getReceived3Bit() bleiben unverändert ...
 void ConnectionHandler::start() {
     if (running) return;
     running = true;
@@ -144,7 +137,6 @@ bool ConnectionHandler::getReceived3Bit(uint8_t& data) {
     return true;
 }
 
-// --- DIE SICHERE WORKLOOP ---
 void ConnectionHandler::workLoop() {
     uint8_t currentDataPackage = 0;
     bool hasNewData = false;
@@ -192,12 +184,10 @@ void ConnectionHandler::workLoop() {
         lastSendClockState = !lastSendClockState;
         uint8_t outByte = (currentDataPackage & 0x07) | (lastSendClockState << config.SendeTaktPin);
         
-        // --- HIER DER WÄCHTER FÜR DAS SCHREIBEN ---
         {
-            std::lock_guard<std::mutex> hwLock(hwMutex); // <--- NEU: Sperrt Hardware
+            std::lock_guard<std::mutex> hwLock(hwMutex);
             drv.setRegister(&PORTA, outByte);
-        } // <--- Hier wird automatisch entsperrt
-        // ------------------------------------------
+        }
 
         // 3. WARTEN AUF BESTÄTIGUNG
         auto waitStart = std::chrono::steady_clock::now();
@@ -206,12 +196,10 @@ void ConnectionHandler::workLoop() {
         while (true) {
             uint8_t input = 0;
 
-            // --- HIER DER WÄCHTER FÜR DAS LESEN ---
             {
-                std::lock_guard<std::mutex> hwLock(hwMutex); // <--- NEU: Sperrt Hardware
+                std::lock_guard<std::mutex> hwLock(hwMutex);
                 input = drv.getRegister(&PINA);
-            } // <--- Automatisch entsperrt
-            // --------------------------------------
+            }
 
             bool currentRemoteClock = (input >> config.EmpfangsTaktPin) & 1;
 
@@ -253,8 +241,6 @@ void ConnectionHandler::workLoop() {
                success = false;
                break;
             }
-            // WICHTIG: Sleep NIEMALS im Mutex-Block machen!
-            //std::this_thread::sleep_for(std::chrono::microseconds(100));
             std::this_thread::yield();
         }
 
@@ -275,7 +261,6 @@ void ConnectionHandler::workLoop() {
                 recvQueue.swap(emptyRecv);
             }
 
-            // Parser-Zustände zurücksetzen, damit nach dem Handshake sauber gestartet wird
             sendingEscapeSequence = false;
             receivingEscapeSequence = false;
             hasNewData = false;
@@ -284,9 +269,6 @@ void ConnectionHandler::workLoop() {
                 linkResetCallback(); // Oberes Protokoll über Link-Reset informieren (darf neue Frames enqueuen)
             }
 
-            // Mutex wird in connect() nicht benötigt, da workLoop dann eh wartet/stoppt, 
-            // aber um sicher zu gehen, könntest du connect() auch schützen, 
-            // ist aber hier meist nicht nötig, da Single-Threaded Logic im Fehlerfall.
             connect(); 
             monitor.logMessage("[Recovery]: OK.");
         }

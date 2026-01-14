@@ -8,16 +8,14 @@ TransferLayer::TransferLayer(ConnectionHandler& handler) : m_connection(handler)
 
 void TransferLayer::sendByte(uint8_t inByte) {
 
-    m_connection.send3Bit((inByte >> 5) & 0x07);    // sende bits: 765.....
-    m_connection.send3Bit((inByte >> 2) & 0x07);    // sende bits: ...432..
-    m_connection.send3Bit((inByte & 0x03));         // sende bits: .....*10 (* wird generell auf 0 gesetzt)
+    m_connection.send3Bit((inByte >> 5) & 0x07);
+    m_connection.send3Bit((inByte >> 2) & 0x07);
+    m_connection.send3Bit((inByte & 0x03));
 }
 
 bool TransferLayer::receiveByte(uint8_t& outByte) {
     uint8_t inbox = 0;
 
-    // ÄNDERUNG: 'while' statt 'if'.
-    // Wir holen so lange 3-Bit-Pakete, bis die Queue leer ist ODER wir fertig sind.
     while (m_connection.getReceived3Bit(inbox)) {
 
         switch (m_nibbleCounter) {
@@ -34,11 +32,10 @@ bool TransferLayer::receiveByte(uint8_t& outByte) {
                 m_currentByteConstruct |= (inbox & 0x03);
                 outByte = m_currentByteConstruct;
                 m_nibbleCounter = 0;
-                return true; // Byte fertig! Wir geben true zurück.
+                return true;
         }
     }
-    
-    // Wenn wir hier ankommen, war die Queue leer, bevor ein Byte fertig wurde.
+
     return false;
 }
 

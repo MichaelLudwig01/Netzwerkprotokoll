@@ -7,20 +7,16 @@
 
 class TransferLayer {
 private:
-  ConnectionHandler& m_connection;                      // das m_ steht für Member und kommunizieren:
-  // 'Das gehört zur Klasse, es ist keine Variable.'
-  // (etabliere ich hier ausnahmsweise, weil die
-  // ConnectionHandler Aliases sonst verwirrend sind.)
+  ConnectionHandler& m_connection;
   uint8_t m_currentByteConstruct = 0;
   uint8_t m_nibbleCounter = 0;
 
 public:
-  explicit TransferLayer(ConnectionHandler& handler);   // auch Alias von ConnectionHandler, aber diesmal Parameter
+  explicit TransferLayer(ConnectionHandler& handler);
 
-  void sendByte(uint8_t inByte);                        //
-  bool receiveByte(uint8_t& outByte);                   // true wenn vollständig erhalten
+  void sendByte(uint8_t inByte);
+  bool receiveByte(uint8_t& outByte);
 
-  // Reset des Byte-Zusammensetzers nach Link-Abbruch
   void resetRxState();
 };
 

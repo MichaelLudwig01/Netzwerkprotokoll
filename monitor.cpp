@@ -1,10 +1,10 @@
 #include "monitor.h"
 #include "connection_handler.h"
-#include "protocol.h" // Für CHAR_NAK
+#include "protocol.h"
 #include <iostream>
-#include <iomanip> // Für setw
+#include <iomanip>
 #include <bitset>
-#include <sstream> // Für String-Stream (wird für formatValue nicht gebraucht, aber gut zu wissen)
+#include <sstream>
 #include <chrono>
 
 #include <system_error>
@@ -67,7 +67,6 @@ void Monitor::writeLine(const std::string& line) {
 
 void Monitor::writePreface() {
     if (prefaceWritten || !logReady) return;
-    // Diese Zeilen erscheinen nur im Log, um die anfänglichen B15F-Ausgaben abzubilden
     writeLine("[B15F] Verwende Adapter: /dev/ttyUSB0");
     writeLine("[B15F] Stelle Verbindung mit Adapter her... OK");
     writeLine("[B15F] Teste Verbindung... OK");
@@ -85,8 +84,6 @@ void Monitor::setRole(bool isClient) {
     openLogIfNeeded(isClient ? "Client" : "Server");
 }
 
-// --- Hilfsfunktionen (Unverändert) ---
-
 // Konvertiert Zahl zu "5 (101)" String
 string Monitor::formatValue(uint8_t val) {
     string bin = bitset<3>(val).to_string();
@@ -99,8 +96,6 @@ string Monitor::getNote(uint8_t val) {
     if (val == 0) return " [NULL]";
     return "";
 }
-
-// --- Header (Unverändert) ---
 
 void Monitor::printHeader() {
     int totalLen = 2 + colWidth + 3 + colWidth + 3 + msgWidth + 2;
@@ -120,8 +115,6 @@ void Monitor::printHeader() {
     writeLine(line2);
     writeLine(line1);
 }
-
-// --- Bit-Logs (Korrekt umbenannt und vereinfacht) ---
 
 void Monitor::logSend(uint8_t val) {
     string text = formatValue(val);
@@ -143,17 +136,13 @@ void Monitor::logRecv(uint8_t val) {
     writeLine(line.str());
 }
 
-// --- NEUE STRING-LOGS (Spalte 3) ---
-
 void Monitor::logSendString(const string& msg) {
     string truncatedMsg = msg;
     
-    // Text kürzen, falls er länger als die Spaltenbreite ist (colWidth = 25)
     if (truncatedMsg.length() > (size_t)colWidth) {
         truncatedMsg = truncatedMsg.substr(0, colWidth - 3) + "...";
     }
     
-    // Spalte 1: Text (String), Spalte 2 & 3: Leer
         std::ostringstream line;
         line << "| " << left << setw(colWidth) << truncatedMsg
             << " | " << setw(colWidth) << ""
@@ -165,12 +154,10 @@ void Monitor::logSendString(const string& msg) {
 void Monitor::logRecvString(const string& msg) {
     string truncatedMsg = msg;
     
-    // Text kürzen
     if (truncatedMsg.length() > (size_t)colWidth) {
         truncatedMsg = truncatedMsg.substr(0, colWidth - 3) + "...";
     }
 
-    // Spalte 1: Leer, Spalte 2: Text (String), Spalte 3: Leer
         std::ostringstream line;
         line << "| " << setw(colWidth) << ""
             << " | " << left << setw(colWidth) << truncatedMsg
@@ -180,22 +167,17 @@ void Monitor::logRecvString(const string& msg) {
 }
 
 
-// --- Allgemeine Message-Log (Unverändert, aber nutzt jetzt die neuen String-Methoden) ---
-
 void Monitor::logMessage(const string& msg) {
     string cleanMsg = msg;
 
-    // 1. Führende Zeilenumbrüche entfernen (Fix für dein Layout-Problem)
     if (!cleanMsg.empty() && cleanMsg.front() == '\n') {
         cleanMsg.erase(0, 1);
     }
 
-    // 2. Abschneiden, falls Text länger als die Spalte ist (Fix für Überlauf)
     if (cleanMsg.length() > (size_t)msgWidth) {
         cleanMsg = cleanMsg.substr(0, msgWidth - 3) + "...";
     }
 
-    // Ausgabe in Spalte 3 (INFO / LOG)
         std::ostringstream line;
         line << "| " << setw(colWidth) << ""
             << " | " << setw(colWidth) << ""
